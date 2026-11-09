@@ -4,7 +4,7 @@
 **Dependencies:** root `AGENTS.md`, [`00-vision-and-problem.md`](00-vision-and-problem.md), [`01-proposed-solution.md`](01-proposed-solution.md), [`02-system-architecture.md`](02-system-architecture.md).  
 **Environment:** Windows / Conda `flowpilot-ai`, Python 3.11.  
 **Work mode:** Jupyter notebook-first, importable production-ready Python modules.  
-**Strict boundary:** mock only; no LangGraph, PayPal, FastAPI or frontend implementation in this phase.
+**Strict boundary:** this document specifies the FIRST vertical slice only: mock executor, no LangGraph, PayPal, FastAPI or frontend in this slice. Subsequent phases are authorized by `12-implementation-roadmap.md`.
 
 ## 1. Objective
 
@@ -151,3 +151,8 @@ Verify active versions and any version-specific method names at implementation t
 ## 11. Exact Codex task
 
 > Read the root `AGENTS.md` and `docs/README.md`, then `docs/00-vision-and-problem.md` through `docs/03-agent-tool-execution.md`. Inspect the repository before modifying it. Implement only the safe agent/tool-execution vertical slice using Conda Python 3.11, typed and testable Python source modules, SQLite-backed proposal persistence, exact Decimal finance rules, a genuine OpenAI tool-call planner behind an opt-in live test path, an allowlisted mock tool, an immutable-payload approval gate, replay protection, and three clearly documented Jupyter notebooks. Verify real SDK conventions against current official docs. Do not implement LangGraph, PayPal, FastAPI or frontend yet. Run offline tests/notebooks, inspect for secrets and privacy leaks, and record actual results and limitations in `docs/agent-tool-execution-verification.md`.
+
+
+## 12. PayPilot v2.0 compatibility note
+
+This document is intentionally scoped to the initial **safe agent/tool boundary** and is not a global prohibition on later modules. For production integration follow `04-workflow-lifecycle.md`, `05-paypal-integration.md`, `06-data-model-and-apis.md` and the phase gates in `12-implementation-roadmap.md`. The Python import path `src/flowpilot/` is retained until an explicit refactor is verified with tests; the product brand is PayPilot. All sandbox/provider claims require real test evidence.

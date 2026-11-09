@@ -1,35 +1,51 @@
-# FlowPilot — Engineering Documentation Index
+# PayPilot — Engineering Documentation Index
 
-**Status:** Proposed architecture, not proof of implementation.  
-**Companion:** repository-root `AGENTS.md` defines global Codex behavior.  
-**Principle:** Document product goals and system boundaries first, then contracts and milestone implementation.
+> **Edition:** v2.0 for PayPal AI Hackathon 2026  
+> **Purpose:** Architecture source of truth + actionable coding-agent engineering contracts  
+> **Caution:** These are **design and implementation specifications**; documentation itself is not proof that code, provider integration or deployment works.
 
-## Reading order
+## Start here
 
-| Sequence | Document | Purpose | Acceptance artifact |
-| --- | --- | --- | --- |
-| 00 | [`00-vision-and-problem.md`](00-vision-and-problem.md) | User, problem, bounded product mission, success measures | Agreed scope and measurable guarantees |
-| 01 | [`01-proposed-solution.md`](01-proposed-solution.md) | End-to-end flow, capabilities, MVP vs later work, alternatives and risks | Coherent testable solution design |
-| 02 | [`02-system-architecture.md`](02-system-architecture.md) | Layers, trust boundaries, contracts, data flow, durable workflow and technology rationale | Architecture diagrams and enforceable invariants |
-| 03 | [`03-agent-tool-execution.md`](03-agent-tool-execution.md) | First implementable vertical slice, tool schemas, domain semantics, notebook specifications, tests | Offline reproducible notebook and optional real-LLM demonstration |
-| 04 | `04-workflow-lifecycle.md` *(planned)* | LangGraph state, checkpoints, interrupts, resume and recovery | Durable, idempotent workflow tests |
-| 05 | `05-paypal-integration.md` *(planned)* | OAuth, sandbox invoicing, webhooks, status reconciliation and failure recovery | Verified sandbox integration |
-| 06 | `06-data-model-and-apis.md` *(planned)* | DB entities, migrations, API contracts, authorization and versioning | Validated schemas and API integration tests |
-| 07 | `07-security-and-threat-model.md` *(planned)* | Trust boundaries, privacy, threat scenarios, mitigations, secrets | Testable security controls |
-| 08 | `08-observability-and-evaluation.md` *(planned)* | Trace/metric design, quality and latency evaluation, auditability | Evidence-based quality report |
-| 09 | `09-testing-and-safety.md` *(planned)* | Unit, contract, e2e, failure injection, tool-call replay tests | Reproducible checks |
-| 10 | `10-implementation-roadmap.md` *(planned)* | Milestones, dependencies, trade-offs, exit gates | Sequenced plan |
-| 11 | `11-first-sprint.md` *(planned)* | Current implementation tasks, file-level deliverables | Working first vertical slice |
-| 12 | `12-decisions-and-open-questions.md` *(planned)* | ADRs and questions with owners/status | Traceable design choices |
+**Coding agents:** read repository-root [`AGENTS.md`](../AGENTS.md) first, then `00`→`02`, then the active milestone, `13` decisions and `14` reference catalog. **Builders:** start at `00`, `01`, `02`, `12`, then target one milestone. **Hackathon judges:** start with root [`README.md`](../README.md) and `11`.
 
-## Documentation rules
+## Reading order and artifacts
 
-- **Do not fabricate completion:** every technical claim is labeled proposal, design requirement, measured result, or known limitation.
-- **Each feature has one source of truth:** global agent rules belong in `AGENTS.md`; project architecture in 02; first module acceptance in 03; implementation evidence belongs in reports produced after real execution.
-- **Code follows interfaces:** core logic in `src/flowpilot/`; notebooks under `notebooks/` import it, rather than duplicating it.
-- **Version-specific commands must be checked:** link to official docs; pin resolved versions in environment/lock files before implementations.
-- **Documentation evolves through ADRs:** if implementation diverges, record the decision and update affected contracts.
+| # | Document | Purpose | Expected verification artifact |
+|---|---|---|---|
+| 00 | [Vision & Problem](00-vision-and-problem.md) | Audience, pain points, safeguards | Accepted MVP boundaries |
+| 01 | [Proposed Solution](01-proposed-solution.md) | User journeys, features and non-goals | Testable user journeys |
+| 02 | [System Architecture](02-system-architecture.md) | Data flow, trust boundaries and integration topology | Component/sequence diagrams |
+| 03 | [Agent Tool Execution](03-agent-tool-execution.md) | **First mock-only vertical slice** | Notebooks, strict-domain tests |
+| 04 | [Workflow Lifecycle](04-workflow-lifecycle.md) | LangGraph checkpoints, interrupts and recovery | Resume/replay tests |
+| 05 | [PayPal Integration](05-paypal-integration.md) | Sandbox invoicing, OAuth, webhook and reconciliation | Actual sandbox create+GET evidence |
+| 06 | [Data Model and APIs](06-data-model-and-apis.md) | Persistence, canonical money and HTTP DTOs | Migration and contract tests |
+| 07 | [Security & Threat Model](07-security-and-threat-model.md) | Auth, injection, tenancy and secrets | Adversarial and auth tests |
+| 08 | [Frontend & Analytics](08-frontend-and-analytics.md) | Next.js UX, AG Studio and dashboard agents | E2E visual/functional evidence |
+| 09 | [Testing & Evaluation](09-testing-and-evaluation.md) | Test matrix, reliability and evidence | Test/evaluation report |
+| 10 | [Deployment & Operations](10-deployment-and-operations.md) | Environments, CI/CD, hosting and runbook | Reproducible setup / URL |
+| 11 | [Hackathon Submission](11-hackathon-submission.md) | Official rules, judging, video and checklist | Public repo + public YouTube video |
+| 12 | [Implementation Roadmap](12-implementation-roadmap.md) | Milestones, file changes, agent prompts | Verified milestone exits |
+| 13 | [Architecture Decisions](13-architecture-decisions.md) | Accepted and open ADRs | Decision review record |
+| 14 | [Authoritative Resources](14-authoritative-resources.md) | First-party, security and sponsor technical links | Version/source citations in PR reports |
+| 15 | [Developer Onboarding](15-developer-onboarding.md) | Contributor workflow and definition of done | Clean setup and code review |
 
-## Reference structure
+## Non-negotiable rules
 
-Inspired by the hierarchy in [Hydra-Stream's docs](https://github.com/GargCodesT18/Hydra-Stream/tree/main/docs): vision, proposed solution, architecture, experiments, verification, roadmap, first sprint, and decisions. FlowPilot uses its own financial-agent-specific concepts rather than copying distributed-streaming mechanisms.
+1. **LLM proposes; backend owns calculation, approval and execution.**
+2. **PayPal Sandbox only.** Create draft ≠ send ≠ paid.
+3. **`Decimal` money and exact approval digests.** No arbitrary model-selected network tools.
+4. **Do not confuse architecture proposals with completed functionality.**
+5. **AG Studio's UI analytics agent stays separate from financial write tools.**
+6. **Do not change `src/flowpilot/` import paths without a verified migration.**
+
+## Dependency order
+
+`03 → 04 → 05 → 06 → 07 → 08 → 09/10 → 11`, with `12` controlling priorities; some backend/security work happens in parallel. Do not deploy unauthenticated invoice execution.
+
+## Source provenance
+
+- `00`–`03` were aligned with five previously authored FlowPilot Markdown documents supplied for this task; `03` deliberately retains its initial safe tool boundary.
+- `04`–`15` expand the PayPilot v2.0 hackathon design and curated official references.
+- Exact provider SDK signatures must be verified for installed versions before implementing them.
+
+**Submission deadline:** 12 Nov 2026 noon PST = **13 Nov 2026 01:30 IST** ([official dates](https://paypalaihackathon.devpost.com/details/dates)).

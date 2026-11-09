@@ -1,119 +1,98 @@
-# 01 — Proposed Solution and Product Scope
+# 01 — Proposed Solution, Scope and User Journeys
 
-**Status:** Reference design / implementation plan; not a deployed feature claim.  
-**Depends on:** [`00-vision-and-problem.md`](00-vision-and-problem.md)
+> **Status:** Product/engineering design · PayPilot v2.0  
+> **Prerequisite:** [`00-vision-and-problem.md`](00-vision-and-problem.md)
 
-## 1. Solution overview
+## 1. Solution summary
 
-FlowPilot is a controlled workflow system with a natural-language interface. The model chooses **what to propose**; deterministic services decide **whether it is valid**; a human decides **whether to authorize**; and an adapter performs **only the authorized operation**.
+PayPilot is an invoice-operations workspace with a natural-language entry point, a deterministic financial domain, explicit human control, provider-grounded state, and business analytics. Unlike a chatbot that says “invoice created,” PayPilot must prove which action it requested and which action PayPal completed.
 
 ```mermaid
-flowchart TD
-    User[User request] --> Planner[LLM: structured intent and tool proposal]
-    Planner --> Validation[Typed validation + deterministic money rules]
-    Validation --> Proposal[(Canonical proposal + revision)]
-    Proposal --> Approval{Human approval?}
-    Approval -->|Reject / expire| Stop[Terminal safe status]
-    Approval -->|Approve exact proposal| Auth[Execution policy + idempotency]
-    Auth --> Adapter[Tool adapter]
-    Adapter --> Provider[Mock now; PayPal sandbox later]
-    Provider --> Reconcile[Verify result and persist evidence]
-    Reconcile --> UX[Display truthful status]
+flowchart LR
+    A[User intent] --> B[LLM structured proposal]
+    B --> C[Strict domain validation]
+    C --> D[Canonical proposal and preview]
+    D --> E{Authenticated approval?}
+    E -- No --> F[Rejected / expired; no side effect]
+    E -- Yes --> G[Server policy and unique operation]
+    G --> H[PayPal Sandbox adapter]
+    H --> I[Provider status reconciliation]
+    I --> J[Audit timeline and analytics]
 ```
 
-## 2. Key capabilities and their boundaries
+## 2. User journeys and acceptance examples
 
-| Capability | Initial implementation | Later implementation | Important boundary |
-| --- | --- | --- | --- |
-| Natural language | OpenAI function calling in opt-in notebook | LLM planner behind FastAPI | LLM cannot execute tools directly |
-| Financial correctness | Pydantic + `Decimal` | Expanded invoice/tax rules | No model-provided authoritative totals |
-| Tool execution | Allowlisted mock draft tool | PayPal sandbox adapter | Environment switch does not bypass approval |
-| Human approval | Notebook review / persisted approval | Authenticated UI approval | Notebook confirmation is not production authorization |
-| Workflow | Explicit Python services | LangGraph interrupts, checkpoints | Checkpoints do not guarantee remote exactly-once effects |
-| Persistence | Local SQLite for teaching | PostgreSQL for platform | Durable, transaction-backed transitions |
-| Frontend | Notebook walkthrough | Next.js chat and workflow canvas | UI is presentation, not execution authority |
-| Observability | Sanitized test/evidence report | Structured logs, metrics, traces | Never log secrets or unnecessary financial PII |
+### J1. Create an invoice draft (P0)
 
-## 3. Example workflows
+User: “Create a $200 USD invoice for Rahul with a 10% discount.”
 
-### W1 — Create a draft
+1. AI proposes `create_invoice_draft` with untrusted argument values.
+2. Backend validates money, description, quantity/line-item semantics and customer details.
+3. If recipient email or invoicer data required by PayPal is missing, application asks, or user selects a verified saved customer; never invent identifiers.
+4. Compute `$180.00` using a deterministic, documented rounding rule.
+5. Persist immutable proposal revision and digest; show review screen.
+6. Authenticated user approves exactly the displayed revision.
+7. Backend atomically claims a unique operation and invokes the sandbox adapter.
+8. Store true provider invoice ID, safe response metadata, timestamp and status; show `DRAFT`, not `SENT`/`PAID`.
 
-User: “Prepare an invoice for Rahul for $200 with a 10% discount.”
+**Proof:** `pytest` unit cases + mocked API tests + live PayPal Sandbox create and fetch evidence.
 
-1. `create_invoice_draft` proposal: `customer_name=Rahul`, `amount=200.00`, `currency=USD`, `discount_percent=10`.
-2. Deterministic calculation: `discount=20.00`, `total=180.00`.
-3. Store proposal and digest; display preview.
-4. User approves identical digest; mock executor produces `MOCK_DRAFT_CREATED` in early phase.
-5. After PayPal phase, sandbox API returns provider invoice ID and verifiable draft status.
+### J2. Reject or edit (P0)
 
-**Critical distinction:** draft creation != sending != payment.
+Rejecting, expiring, or changing amount/customer/currency must invalidate old approval and prevent execution. Edits create a new canonical proposal/revision requiring a new approval. Backend denies stale approval even if UI is bypassed.
 
-### W2 — Reject or amend
+### J3. Look up invoice (P1)
 
-User rejects the proposed invoice. The proposal becomes terminally `REJECTED`; no action fires. If the user changes amount, treat it as a **new revision/proposal** requiring another explicit review. Never silently mutate an approved payload.
+User: “Show the status of invoice INV2-...” Read only the authorized tenant's invoice; fetch from PayPal when stale, or label local cache with last-synced timestamp. The model cannot invent payment receipt.
 
-### W3 — Ambiguous request
+### J4. View receivables dashboard (P1)
 
-User: “Invoice Rahul for 200.” Missing required currency under a strict contract. Ask for clarification or reject. Do not infer currency or recipient email from thin air.
+List invoices and display useful widgets using **AG Studio**: totals by provider status, open balances, overdue invoices and a transaction timeline. Use real permitted invoice records or explicitly labeled sample data. Any AI-driven dashboard editing must be **read-only with respect to PayPal operations**.
 
-### W4 — Retry / network uncertainty
+### J5. Send invoice (stretch P1)
 
-A timeout after an external provider call can leave the outcome unknown. Record `UNKNOWN_PENDING_RECONCILIATION` until provider lookup resolves it; do not automatically replay a potentially non-idempotent request.
+A distinct `send_invoice` proposal and approval, with recipient and email side effect visibly disclosed. Do not send by default when creating a draft. Require a separate provider-status verification.
 
-## 4. Minimal viable product vs future work
+### J6. Unknown provider outcome (P0)
 
-### MVP scope
+If an invoice create request times out after the request may have reached PayPal, persist `UNKNOWN_PENDING_RECONCILIATION`; do not mark failed or blindly retry. Reconcile using a stable local correlation, matching provider identifiers, and supported idempotency policies.
 
-- One clear use case: invoice draft preparation, review, approval, sandbox creation.
-- Transparent workflow trace and user-visible outcome.
-- Exact amount/discount validation; no tax calculations without validated rules.
-- Authentication and per-user ownership once the web API is exposed.
-- Negative test coverage for invalid input, replay, prompt injection, and provider errors.
+## 3. Features and constraints
 
-### Post-MVP opportunities
+| Capability | P0 | P1 | P2 / excluded | Non-negotiable control |
+|---|---|---|---|---|
+| LLM interpretation | Real tool call | More intents | Unbounded agent: excluded | Allowlisted tool names |
+| Invoice math | USD, line item + percentage discount | Multiple items | Tax law automation: excluded | `Decimal` and fixed policy |
+| Proposal | Immutable canonical payload | Revision history | None | Server-generated digest |
+| Approval | Draft create | Separate send | Autonomous send: excluded | Authenticated exact revision |
+| Provider | Create + retrieve draft | List, send | Refund/payout: excluded | Sandbox-only credentials |
+| UI | Chat, proposal, result | AG Studio, timeline | Infinite workflow builder: excluded | No browser secrets |
+| State | DB-backed operations | Webhook reconciliation | Advanced scheduler: optional | Distinguish local/provider state |
 
-- A distinct **send invoice** workflow with another explicit approval, if required.
-- Payment-status reconciliation from PayPal provider data/webhooks, verified independently.
-- Templates, reminder drafts, invoice search, dashboards, multi-user organizations, accounting integrations.
+## 4. Interface decisions
 
-Do not implement these prematurely.
+- A natural-language request is **data**, not an authorization decision.
+- AI outputs can include tool proposals but may not include trusted totals, identities, execution IDs or approval flags.
+- Never infer missing currency under strict contracts. For demos, allow a visible selected `USD` only if the user confirms it before approval.
+- User-provided customer name ≠ verified PayPal recipient email. Confirm exact recipient before draft creation/sending.
+- All currency and amount values cross JSON boundaries as strings; API backend converts to `Decimal`.
+- Every external operation is traced using correlation ID, operation ID and provider ID where available.
 
-## 5. Technology selection rationale
+## 5. Product value proposition
 
-| Layer | Primary choice | Why | Alternative / deferral |
-| --- | --- | --- | --- |
-| Experimentation | JupyterLab + nbclient | Inspect steps; reproducible educational evidence | Avoid core logic in notebooks |
-| Runtime | Python 3.11 in Conda | Reproducible, compatible Python tooling | Validate exact dependencies |
-| LLM | OpenAI Python SDK / Responses function calling | First-class typed tool-call protocol | Provider adapter allows change later |
-| Validation | Pydantic v2 | Explicit schemas at trust boundary | Standard dataclasses for internal pure domain |
-| Orchestration | LangGraph (later phase) | State graph, approval interrupts, checkpoints | Plain Python in first module |
-| Backend | FastAPI (later phase) | Typed API layer | Not required in first notebooks |
-| Durable app data | PostgreSQL (platform) | Transactions and ownership filters | SQLite for early offline tests |
-| Payment integration | PayPal Invoicing REST API sandbox | Challenge relevance / realistic API | Mock adapter first, no production credentials |
-| UI | Next.js | Interactive dashboard/agent workflow | Implement only after stable contracts |
-| Tests | pytest + nbclient | Deterministic checks and notebook execution | Opt-in API tests separate from CI |
+**Speed:** prepare invoices via conversation. **Trust:** users inspect what will happen. **Reliability:** the ledger and PayPal, not chat text, determine outcome. **Visibility:** receivables dashboard gives immediate business context. **Differentiator:** an explainable AI interaction that is constrained by the same transactional rules as traditional financial software.
 
-**Avoid tool sprawl:** no vector DB, Redis, Kafka, multiple LLM orchestration frameworks, agent swarm, or microservice fleet until a measured need exists.
+## 6. Explicit non-goals / non-claims
 
-## 6. Major trade-offs
+PayPilot does **not** automatically collect payments, guarantee delivery, certify tax compliance, independently hold funds or guarantee that an invoice was paid merely because it was sent. Simulated local records cannot be represented as PayPal provider evidence.
 
-- **Notebook-first vs production code:** notebooks maximize learning and inspectability; extracting logic into `src/` protects reuse.
-- **LLM flexibility vs correctness:** model handles natural language; validated deterministic services own money and execution.
-- **Human approval vs latency:** adds friction but is essential for financial actions; make the UI clear and fast, not automatic.
-- **SQLite vs Postgres:** SQLite simplifies notebooks; Postgres supports multi-user concurrency and durable service deployment. Migration must not change domain semantics.
-- **Checkpoint persistence vs business idempotency:** workflow checkpoints track orchestration; independent business records protect side effects.
+## 7. Cross-document acceptance gates
 
-## 7. Dependencies and open questions
+- All read/write permissions and API contracts: `06-data-model-and-apis.md`.
+- Workflow and recovery behavior: `04-workflow-lifecycle.md`.
+- PayPal adapter: `05-paypal-integration.md`.
+- Security: `07-security-and-threat-model.md`.
+- Analytics UI: `08-frontend-and-analytics.md`.
+- Test evidence: `09-testing-and-evaluation.md`.
 
-Before web deployment decide authentication provider, tenant ownership schema, what constitutes approval for a draft versus send, invoice recipient resolution strategy, and which fields can be transmitted to the LLM. Record answers in ADRs, not undocumented code changes.
-
-## 8. Acceptance gates
-
-1. Demo shows validated proposal and explicit human decision.
-2. Reject path performs no side effect.
-3. Mock mode cannot reach PayPal.
-4. Duplicate execution attempts use same persisted result.
-5. All displayed statuses correspond to recorded evidence.
-6. Repo contains deterministic tests and reproducible notebooks.
-
-Proceed to [`02-system-architecture.md`](02-system-architecture.md) for component and data-contract detail.
+**Next:** [`02-system-architecture.md`](02-system-architecture.md).
