@@ -1,0 +1,48 @@
+# Credentials and local settings
+.env*
+!/.env.example
+*.env
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+secrets*.json
+.secrets/
+
+# Local ledgers, SQLite journals and exports
+*.sqlite*
+*.db*
+*.dump
+*.log
+logs/
+data/private/
+
+# Local environments and tooling
+.deps/
+.local/
+.venv/
+venv/
+.conda/
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+# Python, notebooks and generated reports
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+*.whl
+build/
+dist/
