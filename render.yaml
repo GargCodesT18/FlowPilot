@@ -1,0 +1,45 @@
+# Review-only blueprint. Paid disk required. Do not enable automatic deployments.
+services:
+  - type: web
+    name: flowpilot-sandbox
+    runtime: python
+    plan: starter
+    autoDeployTrigger: "off"
+    numInstances: 1
+    buildCommand: >-
+      python -m pip install . && python -m pip check &&
+      cd frontend && npm ci --ignore-scripts --registry=https://registry.npmjs.org/ &&
+      npm run build && npm test
+    startCommand: >-
+      python -m uvicorn flowpilot.api:hosted --factory --app-dir src
+      --host 0.0.0.0 --port $PORT --workers 1 --no-access-log --no-proxy-headers
+    healthCheckPath: /api/v1/health
+    disk:
+      name: workflow-state
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.18"
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: FLOWPILOT_PROVIDER
+        value: mock
+      - key: FLOWPILOT_DATA
+        value: /var/data
+      - key: FLOWPILOT_ORIGIN
+        sync: false
+      - key: FLOWPILOT_PROJECT
+        sync: false
+      - key: FLOWPILOT_PUBLISHABLE
+        sync: false
+      - key: FLOWPILOT_TENANT
+        sync: false
+      - key: FLOWPILOT_MEMBERS
+        sync: false
+      - key: FLOWPILOT_DB_HOST
+        sync: false
+      - key: FLOWPILOT_DB_USER
+        sync: false
+      - key: FLOWPILOT_DB_PASSWORD
+        sync: false

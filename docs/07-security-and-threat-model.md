@@ -1,5 +1,7 @@
 # 07 — Security, Privacy and Threat Model
 
+See the [Phase 3 trust boundaries and remaining risks](16-phase3.md#architecture-and-trust-boundaries) for the current deployment model, auth assumptions and verification evidence.
+
 > **Status:** Design threat model; specific mitigations must be demonstrated with tests.  
 > **Assets:** PayPal sandbox credentials, customer invoice data, validated proposals, approvals, provider operations and audit records.
 

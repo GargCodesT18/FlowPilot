@@ -63,6 +63,10 @@
 
 **Status:** OPEN owner confirmation. Hackathon requires a top-level open-source license. This package includes a candidate MIT license for review; confirm copyright/licensing choice with repository owner before publication.
 
+## ADR-017 — Phase 3 identity and delivery
+
+For this single-host sandbox, serve strict TypeScript and FastAPI from one origin. This changes ADR-001's Next.js choice to avoid a second runtime and separate credential boundary. Use ADR-012's HTML table fallback plus an optional on-demand Three.js breakdown. No analytics AI. ADR-011 uses short opaque sessions after Supabase JWT verification, server-configured membership and one restricted tenant login per deployment. Local demo sessions are simulated. [Limits and release gates](16-phase3.md).
+
 ## Decision change template
 
 ```text
@@ -76,3 +80,7 @@ Tests / rollout and rollback:
 Affected docs and code:
 Official sources:
 ```
+
+## ADR-016 — Single-host Phase 2 workflow
+
+**Accepted for local testing.** Keep LangGraph checkpoints on trusted local storage and group one immutable proposal and one draft operation per workflow row. Preserve canonical JSON money strings for the Phase 1 digest and use Decimal for all calculations. Keep the audit append-only for the database worker. A claimed operation with missing evidence requires reconciliation. Never retry the create based on checkpoint state. Use Supabase with tenant-specific logins only after isolation testing. Revisit shared checkpoints, authenticated membership and provider onboarding before a hosted rollout.

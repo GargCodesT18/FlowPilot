@@ -1,6 +1,6 @@
 # 05 — PayPal Sandbox Invoicing v2: Integration Contract
 
-> **Status:** Target interface; live calls are **not** implied by this document.  
+> **Status:** Phase 2 supports a sandbox draft create and read-only verification. Other endpoints below are future design notes.
 > **Security:** Sandbox only, backend credentials, no real-money processing.
 
 ## 1. Official sources and setup
@@ -13,6 +13,16 @@
 - [Invoicing reference](https://developer.paypal.com/invoicing/reference/) — updated fields, return states and search.
 
 **Provisioning:** create test business/merchant and buyer in PayPal Developer Dashboard, ensure invoicing is available for that account, set `PAYPAL_MODE=sandbox`, and store client ID/secret and registered webhook ID in a local secret store/environment. The merchant identity and invoicer fields must be genuine sandbox config, never guessed by the LLM.
+
+### Sandbox permission check
+
+Before preparing a live proposal, run `PayPalSandbox.from_environment(enable_network=True, local=True).check_access()` only in an authorized sandbox session. This explicitly requests the Invoicing scope using the [OAuth client credentials flow](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4.2), without creating or listing invoices. A missing or unrelated grant stops the operation. The adapter accepts the service-wide Invoicing grant shown in the [OAuth example](https://developer.paypal.com/api/rest/authentication/) or the invoice read/write grant in the [Invoicing specification](https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/invoicing_v2.json). The narrower invoice read grant is sufficient for reconciliation alone. The adapter checks again on the actual request.
+
+In the isolated Phase 2 run, OAuth succeeded but the approved create returned HTTP 403. No provider ID was returned. The ledger recorded one claim and a terminal failure. Reopening and replaying the decision did not dispatch. A subsequent OAuth check found no Invoicing grant. After enabling Invoicing, the default token still lacked the grant. Explicitly requesting the service scope succeeded. Never reuse the failed decision.
+
+### Verified sandbox result
+
+A new immutable proposal received separate human approval. The sandbox returned 201 on create and 200 on GET. FlowPilot matched the returned ID, operation reference, merchant, sole recipient, single net item, USD 180.00 total and DRAFT state. The reviewed gross amount was USD 200 with a 10% discount. The ledger committed one execution claim and one verified provider result. A fresh process reopened that result and refused a duplicate decision with no dispatch. No invoice was sent and no payment was initiated. The sandbox draft remains in place. Provider IDs and contacts are omitted from this report.
 
 ## 2. Approved endpoints
 
@@ -52,7 +62,7 @@ Request building:
 
 - Persist local unique `operation_key`, `proposal_id`, canonical digest and provider request IDs.
 - Record `EXECUTING` before dispatch; on success set `PROVIDER_DRAFT_CREATED` with actual invoice ID.
-- If timeout after send or unknown 5xx, set `UNKNOWN_PENDING_RECONCILIATION` and investigate provider resource instead of reissuing a fresh create blindly.
+- If timeout after send or unknown 5xx, set `UNKNOWN` and investigate provider resource instead of reissuing a fresh create blindly.
 - Use actual API response/GET to determine `provider_status`; do not let LLM infer `PAID` from an email, invoice draft or local status.
 - Ensure mock invoice IDs and real provider IDs are unambiguously distinct.
 

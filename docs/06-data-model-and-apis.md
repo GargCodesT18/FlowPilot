@@ -1,5 +1,7 @@
 # 06 — Database Model, Application Contracts and HTTP API
 
+Use the [implemented API v1 reference](16-phase3.md#api-v1) for the current application. Approval and execution resume in one HTTP call.
+
 > **Status:** Contract-first specification. Endpoint paths are proposed internal PayPilot endpoints, **not** PayPal API paths.
 
 ## 1. Design rules

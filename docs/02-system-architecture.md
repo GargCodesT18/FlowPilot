@@ -1,5 +1,7 @@
 # 02 — System Architecture and Trust Boundaries (PayPilot v2.0)
 
+The [implemented Phase 3 architecture](16-phase3.md#architecture-and-trust-boundaries) uses one FastAPI worker, a same-origin TypeScript client and a persistent local disk alongside the hosted PostgreSQL ledger.
+
 > **Status:** **Canonical target architecture**, not an audit of currently implemented code.  
 > **Architecture style:** Modular monolith + external SaaS integrations; one financial planner, no agent swarm.  
 > **Prior design:** FlowPilot notebook-first contracts preserved; advanced components authorized only by phase gates.

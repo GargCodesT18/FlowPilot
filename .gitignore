@@ -3,17 +3,33 @@
 !/.env.example
 *.env
 *.pem
+*.crt
+!/src/flowpilot/supabase-root-2021.crt
 *.key
 *.pfx
 *.p12
 credentials*.json
 secrets*.json
 .secrets/
+.npmrc
+.netrc
+_netrc
+*.p8
+*.jks
+*.keytab
+*.tfstate*
+/supabase/.temp/
+/supabase/.branches/
 
 # Local ledgers, SQLite journals and exports
 *.sqlite*
 *.db*
 *.dump
+*.backup
+*.sql.gz
+*.sql.bak
+/backups/
+/exports/
 *.log
 logs/
 data/private/
@@ -46,3 +62,15 @@ htmlcov/
 *.whl
 build/
 dist/
+
+# Frontend dependencies, caches and browser test artifacts
+node_modules/
+.npm/
+.next/
+.vite/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+playwright/.auth/
+storageState.json

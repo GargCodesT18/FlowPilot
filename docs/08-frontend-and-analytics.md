@@ -1,5 +1,7 @@
 # 08 — Frontend, UX and AG Studio Analytics
 
+The [current implementation](16-phase3.md) uses TypeScript hash routes, HTML tables and an on-demand Three.js workflow breakdown. AG Studio and dashboard AI remain outside the current build.
+
 > **Status:** Product UX / frontend implementation specification. The UI cannot grant execution permission on its own.
 
 ## 1. Frontend stack and navigation

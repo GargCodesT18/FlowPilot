@@ -1,5 +1,7 @@
 # 10 — Deployment, Environments, CI/CD and Operational Runbook
 
+Review the [Phase 3 operator runbook](16-phase3.md#configuration-and-operations) alongside [render.yaml](../render.yaml) before considering any deployment. The local demo must stay on loopback.
+
 > **Status:** Target production-like sandbox demo, not proof of deployment.  
 > **Hosting candidate:** Render. Billing, credits, trial and database persistence must be checked before creating resources.
 
