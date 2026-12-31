@@ -60,24 +60,9 @@ Provide `.env.example` with placeholders outside the generated docs before build
 7. Never require PayPal/OpenAI secrets for untrusted pull-request CI.
 8. Deploy only from trusted branch and after passing checks.
 
-## 5. Local development startup guide (proposed commands)
+## 5. Local development startup
 
-Commands below are illustrative. **Do not claim they work until the repository actually provides referenced files.**
-
-```powershell
-conda create -n flowpilot-ai python=3.11 -y
-conda activate flowpilot-ai
-# install from pinned pyproject / lock, then test
-python -m pytest -q
-# backend when implemented
-uvicorn backend.app.main:app --reload --port 8000
-# frontend when implemented
-cd frontend
-npm ci
-npm run dev
-```
-
-Add a verified Windows + WSL fallback to root `README.md` after execution. Prefer local Postgres container or verified managed instance, not unbounded dev DB credentials in public repo.
+Follow the [README setup and demo instructions](../README.md) for the repository's ai-backend environment, frontend build and loopback demo. The demo uses temporary SQLite state. Use the separate hosted runbook for restricted PostgreSQL credentials and persistent checkpoints.
 
 ## 6. Operational monitoring
 

@@ -8,11 +8,17 @@
 
 The demo runs on loopback with a temporary SQLite ledger, simulated identity, deterministic parser and mock executor. It requires no credentials. Closing the server removes the temporary workspace. Use synthetic data only.
 
-On Windows 11, open PowerShell at the repository root. With the existing **ai-backend** environment and built frontend, run
+With the **ai-backend** Conda environment active and the frontend built, run from the repository root. In PowerShell use
 
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 python -m scripts.demo
+```
+
+On Linux or macOS use
+
+```sh
+PYTHONPATH=src python -m scripts.demo
 ```
 
 Open [FlowPilot](http://127.0.0.1:8000) and select **Enter local demo**. Stop with Ctrl+C.
@@ -34,7 +40,7 @@ Pop-Location
 python -m scripts.demo
 ```
 
-On the original Windows workstation, `node ../.local/npm/package/bin/npm-cli.js` can replace `npm` from the frontend directory. Local tools and compiled assets are ignored. For a persistent empty-on-first-run SQLite demo, use the following from the root with ai-backend active.
+For a persistent empty-on-first-run SQLite demo, use the following from the root with ai-backend active.
 
 ```powershell
 $env:FLOWPILOT_PLANNER = 'mock'
@@ -102,6 +108,8 @@ flowchart LR
 | PayPal | Sandbox draft previously verified. Signed redelivery through durable worker reconciliation remains open |
 
 Run from the repository root after building the UI, with ai-backend active and port 8000 free. The browser suite uses installed Chrome and regenerates the gallery. Set FLOWPILOT_AXE_PATH to a trusted local axe.min.js to include accessibility checks.
+
+Register the notebook kernel once with `python -m ipykernel install --user --name ai-backend`. On Linux or macOS use `export PYTHONPATH=src` in place of the PowerShell assignment below.
 
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
