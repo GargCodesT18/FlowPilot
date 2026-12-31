@@ -59,31 +59,41 @@ Open [the local workspace](http://127.0.0.1:8000) and select **Enter local demo*
 
 ## Application showcase
 
-The dashboard above and the gallery below are genuine Chrome captures from a populated synthetic demo.
+[Task assistant](#task-assistant) · [Proposal review](#proposal-review) · [Approvals](#approvals) · [Execution](#execution) · [Transactions](#transactions) · [Workflow explorer](#workflow-explorer) · [Audit log](#audit-log) · [Mobile](#mobile)
 
-| Task assistant | Proposal review |
-| --- | --- |
-| ![Editable invoice request with an internal description](docs/screenshots/assistant.png) | ![Proposal terms, review digest, and decision controls](docs/screenshots/detail.png) |
+### Task assistant
 
-<details>
-<summary>Execution, transactions, and approvals</summary>
+![An editable invoice request with an internal description](docs/screenshots/assistant.png)
 
-| Mock execution | Transactions | Approvals |
-| --- | --- | --- |
-| ![Completed mock draft and its audit history](docs/screenshots/execution.png) | ![Draft attempts and transaction filters](docs/screenshots/transactions.png) | ![Pending approvals ordered by expiry](docs/screenshots/approvals.png) |
+### Proposal review
 
-</details>
+![Invoice terms, calculated total, review digest and decision controls](docs/screenshots/detail.png)
 
-<details>
-<summary>Workflow observability, audit log, and mobile workspace</summary>
+### Approvals
 
-![Three.js workflow path with selected event and measured intervals](docs/screenshots/distribution.png)
+![Pending proposals ordered by their review deadlines](docs/screenshots/approvals.png)
 
-| Audit log | Mobile task assistant |
-| --- | --- |
-| ![Searchable audit timeline](docs/screenshots/audit-log.png) | ![Mobile view of the editable task assistant](docs/screenshots/mobile.png) |
+### Execution
 
-</details>
+![Completed mock draft with the recorded approval and execution history](docs/screenshots/execution.png)
+
+### Transactions
+
+![Draft attempts with search, status filters and amount sorting](docs/screenshots/transactions.png)
+
+### Workflow explorer
+
+![Interactive event path with timing, selected event details and matching workflows](docs/screenshots/distribution.png)
+
+### Audit log
+
+![Searchable workflow timeline and account activity](docs/screenshots/audit-log.png)
+
+### Mobile
+
+<p align="center">
+  <img src="docs/screenshots/mobile.png" width="390" alt="Full mobile task assistant with request editor and proposal checks">
+</p>
 
 ## Architecture
 
