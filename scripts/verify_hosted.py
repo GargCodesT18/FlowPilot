@@ -4,9 +4,12 @@ import argparse
 import logging
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
+from threading import Barrier
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import httpx
@@ -17,7 +20,7 @@ from flowpilot.auth import SupabaseAuth
 from flowpilot.config import _load, is_supabase_pooler
 from flowpilot.planner import EXAMPLE
 from flowpilot.store import Owner, Postgres, Store
-from scripts.verify_postgres import require
+from scripts.verify_postgres import denied, require, rollback
 
 FIELDS = (
     "FLOWPILOT_PUBLISHABLE",
@@ -38,6 +41,11 @@ def preflight(
         "Expected isolated tenant A with bundled CA",
     )
     settings = _load(FIELDS, local=True)
+    if not prompt and not settings[FIELDS[0]]:
+        local = _load(("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"), local=True)
+        url = urlsplit(local["SUPABASE_URL"])
+        if url.scheme == "https" and url.netloc == f"{project}.supabase.co":
+            settings[FIELDS[0]] = local["SUPABASE_PUBLISHABLE_KEY"]
     if prompt:
         from tkinter import Tk, simpledialog
 
@@ -96,8 +104,24 @@ WORK = "/api/v1/workflows"
 SESSION = "/api/v1/session"
 
 
+def concurrent_approval(client: TestClient, path: str, body: dict[str, str]) -> None:
+    """Race identical decisions on the signed-in synthetic mock workflow only."""
+    start = Barrier(4)
+
+    def decide(_: int) -> int:
+        start.wait(timeout=10)
+        return client.post(path + "/decision", json=body).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        statuses = sorted(pool.map(decide, range(4)))
+    require(statuses == [200, 409, 409, 409], "Expected one successful approval")
+
+
 def check_pair(
-    clients: list[TestClient], credentials: list[dict[str, str]], owners: list[Owner]
+    clients: list[TestClient],
+    credentials: list[dict[str, str]],
+    owners: list[Owner],
+    databases: tuple[Postgres, Postgres] | None = None,
 ) -> None:
     proposals = []
     for i, client in enumerate(clients):
@@ -119,6 +143,15 @@ def check_pair(
         require(response.status_code == 201, "Proposal failed")
         proposals.append(response.json())
         require(client.post(WORK, json=data).status_code == 409, "Duplicate accepted")
+    if databases:
+        for i, database in enumerate(databases):
+            store = Store(database, owners[i], "mock")
+            workflow = store.read(proposals[i]["id"])
+            rollback(store, workflow)
+            denied(databases[1 - i], owners[i], workflow)
+        print(
+            "Both synthetic rows passed rollback and cross-login RLS checks", flush=True
+        )
     for i, client in enumerate(clients):
         other = proposals[1 - i]
         path = WORK + "/" + other["id"]
@@ -150,8 +183,11 @@ def check_pair(
             == 409,
             "Stale digest accepted",
         )
-        response = client.post(path + "/decision", json=body)
-        require(response.status_code == 200, "Decision failed")
+        if i:
+            response = client.post(path + "/decision", json=body)
+            require(response.status_code == 200, "Rejection failed")
+        else:
+            concurrent_approval(client, path, body)
         require(
             client.post(path + "/decision", json=body).status_code == 409,
             "Replay accepted",
@@ -161,7 +197,15 @@ def check_pair(
             if i
             else ["PROPOSED", "APPROVED", "EXECUTING", "MOCK_DRAFT_CREATED"]
         )
-        require(client.get(path).json()["history"] == expected, "Unexpected history")
+        detail = client.get(path).json()
+        require(
+            detail["history"] == expected
+            and detail["digest"] == w["digest"]
+            and detail["status"] == expected[-1]
+            and detail["total"] == "180.00"
+            and detail["provider_id"] == (None if i else "mock-" + w["operation"]),
+            "Unexpected decision or audit history",
+        )
         require(
             client.request("DELETE", SESSION, json={}).status_code == 200,
             "Logout failed",
@@ -221,7 +265,20 @@ def provision(project: str, a: Postgres, b: Postgres, settings: dict[str, str]) 
                 )
             )
         with clients[0], clients[1]:
-            check_pair(clients, credentials, owners)
+            check_pair(clients, credentials, owners, (a, b))
+        # Fresh connections after both HTTP applications have stopped.
+        for i, database in enumerate((a, b)):
+            store = Store(database, owners[i], "mock")
+            rows = store.recent()
+            require(len(rows) == 1, "Unexpected persisted workflow count")
+            _, workflow, events = rows[0]
+            require(
+                workflow.status == ("REJECTED" if i else "MOCK_DRAFT_CREATED")
+                and [event for event, _ in events] == store.history(workflow.id)
+                and store.read(workflow.id) == workflow,
+                "Durable workflow or event mismatch",
+            )
+        print("Fresh PostgreSQL reads matched the completed mock workflows", flush=True)
         for database, foreign in ((a, owners[1]), (b, owners[0])):
             require(
                 not Store(database, foreign, "mock").recent(), "Cross-login RLS failure"

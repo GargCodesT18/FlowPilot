@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 
 from flowpilot import api
 from flowpilot.api import DEMO, LOCAL, build
-from flowpilot.ledger import Decision
+from flowpilot.ledger import Decision, Refused
 from flowpilot.planner import EXAMPLE
-from flowpilot.store import Postgres, StorageError
+from flowpilot.store import Owner, Postgres, StorageError, Store
 from flowpilot.workflow import Runner
 
 
@@ -58,7 +58,14 @@ def test_hosted_preflight(tmp_path, monkeypatch):
     monkeypatch.setattr(Postgres, "mapped_tenant", lambda self: DEMO.tenant)
     with pytest.raises(ValueError, match="frontend"):
         api.hosted()
-    for name in ("app.js", "money.js", "chart.js", "three.module.js", "three.core.js"):
+    for name in (
+        "app.js",
+        "money.js",
+        "chart.js",
+        "timeline.js",
+        "three.module.js",
+        "three.core.js",
+    ):
         (assets / name).write_text("// synthetic build")
     with TestClient(api.hosted(), base_url="https://app.example.test") as client:
         assert client.get("/api/v1/health").status_code == 200
@@ -123,6 +130,49 @@ def test_restore_stopped_worker(tmp_path):
     assert runner.read(pending.id).status == "PROPOSED"
 
 
+def test_restore_interrupted_claim_across_tenants(tmp_path):
+    """A restored claim is uncertain even with a pending graph checkpoint."""
+    live = tmp_path / "ledger.sqlite"
+    graph = tmp_path / "graph.sqlite"
+    other = Owner(uuid4(), DEMO.actor)
+    original = Runner(live, graph, DEMO)
+    pending = Runner(live, graph, other).start(EXAMPLE)
+    proposal = original.start(EXAMPLE)
+    store = Store(live, DEMO, "mock")
+    store.decide(proposal.id, proposal.digest, Decision.APPROVE)
+    claim = store.claim(proposal.id, proposal.digest)
+
+    restored = tmp_path / "restore.sqlite"
+    checkpoints = tmp_path / "restore-graph.sqlite"
+    backup(live, restored)
+    backup(graph, checkpoints)
+    first = Runner(restored, checkpoints, DEMO)
+    second = Runner(restored, checkpoints, other)
+    assert first.read(proposal.id) == claim
+    assert second.read(pending.id) == pending
+    with pytest.raises(Refused):
+        second.recover(proposal.id)
+    with pytest.raises(Refused):
+        first.history(pending.id)
+    for _ in range(2):
+        result = first.recover(proposal.id)
+        assert result.status == "UNKNOWN" and result.provider_id is None
+        assert result.operation == claim.operation
+    assert first.history(proposal.id) == [
+        "PROPOSED",
+        "APPROVED",
+        "EXECUTING",
+        "UNKNOWN",
+    ]
+    with pytest.raises(Refused):
+        first.decide(proposal.id, proposal.digest, Decision.APPROVE)
+    assert (
+        second.decide(pending.id, pending.digest, Decision.REJECT).status == "REJECTED"
+    )
+    assert original.read(proposal.id) == claim
+    assert Runner(live, graph, other).read(pending.id) == pending
+
+
 def test_runtime_dependency_isolation():
     import tomllib
     from importlib.metadata import requires, version
@@ -169,5 +219,71 @@ def test_blueprint():
     env = {entry["key"]: entry for entry in service["envVars"]}
     assert env["FLOWPILOT_DATA"]["value"] == service["disk"]["mountPath"]
     assert env["FLOWPILOT_PROVIDER"]["value"] == "mock"
-    assert env["FLOWPILOT_DB_PASSWORD"]["sync"] is False
+    assert service["healthCheckPath"] == "/api/v1/health"
+    assert env["FLOWPILOT_PLANNER"]["value"] == "mock"
+    assert service["disk"]["sizeGB"] >= 1
+    required = {
+        "FLOWPILOT_" + name
+        for name in (
+            "PROJECT",
+            "PUBLISHABLE",
+            "ORIGIN",
+            "TENANT",
+            "MEMBERS",
+            "DB_HOST",
+            "DB_USER",
+            "DB_PASSWORD",
+        )
+    }
+    assert {k for k, v in env.items() if v.get("sync") is False} == required
     assert not any(k.startswith(("PAYPAL", "FLOWPILOT_TEST")) for k in env)
+
+
+def test_receipt_sweep_scope_and_replay(tmp_path, monkeypatch):
+    """Exercise the worker SQL without RLS. PostgreSQL row locks are not simulated."""
+    from flowpilot.webhooks import process_pending
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.executescript("""
+            ATTACH DATABASE ':memory:' AS flowpilot_hooks;
+            CREATE TABLE flowpilot_hooks.receipts (
+                tenant,actor,event_id,operation,invoice_id,
+                received_at DEFAULT 1,processed_at,outcome,
+                PRIMARY KEY(tenant,actor,event_id));
+            CREATE TRIGGER flowpilot_hooks.finish AFTER UPDATE ON receipts
+            BEGIN UPDATE receipts SET processed_at=1 WHERE rowid=NEW.rowid; END;
+        """)
+        scope = str(DEMO.tenant), str(DEMO.actor)
+        db.executemany(
+            """
+            INSERT INTO flowpilot_hooks.receipts
+            (tenant,actor,event_id,operation,invoice_id) VALUES (?,?,'same','op','draft')
+            ON CONFLICT DO NOTHING""",
+            [("other", scope[1]), (scope[0], "other"), scope, scope],
+        )
+        transaction = MagicMock()
+
+        def execute(sql, params):
+            return db.execute(
+                sql.replace("%s", "?").replace("FOR UPDATE SKIP LOCKED", ""), params
+            )
+
+        transaction.return_value.__enter__.return_value.execute.side_effect = execute
+        monkeypatch.setattr(Store, "transaction", transaction)
+        lookup = MagicMock(
+            return_value=MagicMock(status="PROVIDER_DRAFT_CREATED", provider_id="draft")
+        )
+        monkeypatch.setattr(Store, "by_operation", lookup)
+        provider = MagicMock(target="sandbox")
+        args = Postgres("pooler", "login.project", "fixture"), DEMO, provider, tmp_path
+        assert process_pending(*args) == 1
+        assert process_pending(*args) == 0
+        lookup.assert_called_once_with("op")
+        assert db.execute(
+            "SELECT tenant,actor,outcome FROM flowpilot_hooks.receipts WHERE processed_at IS NOT NULL"
+        ).fetchall() == [(*scope, "confirmed")]
+        assert db.execute(
+            "SELECT count(*) FROM flowpilot_hooks.receipts"
+        ).fetchone() == (3,)
+        provider.create_draft.assert_not_called()
+        provider.reconcile.assert_not_called()

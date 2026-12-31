@@ -83,6 +83,7 @@ class SupabaseAuth:
 @dataclass(frozen=True)
 class Session:
     actor: UUID
+    tenant: UUID
     started: float
     until: float
 
@@ -91,7 +92,7 @@ class Sessions:
     def __init__(self, members: dict[UUID, Owner]):
         self.members = members
         self.active: dict[str, Session] = {}
-        self.events: dict[UUID, deque[tuple[str, float]]] = {}
+        self.events: dict[Owner, deque[tuple[str, float]]] = {}
         self.lock = Lock()
 
     def issue(self, actor: UUID, expiry: float) -> str:
@@ -103,15 +104,17 @@ class Sessions:
             if len(self.active) >= 1000:
                 raise HTTPException(429)
             handle = token_urlsafe(32)
-            self.active[handle] = Session(actor, now, min(expiry, now + 900))
-            self.events.setdefault(actor, deque(maxlen=20)).appendleft(
+            self.active[handle] = Session(
+                actor, self.members[actor].tenant, now, min(expiry, now + 900)
+            )
+            self.events.setdefault(self.members[actor], deque(maxlen=20)).appendleft(
                 ("Signed in", now)
             )
             return handle
 
-    def activity(self, actor: UUID) -> list[tuple[str, float]]:
+    def activity(self, member: Owner) -> list[tuple[str, float]]:
         with self.lock:
-            return list(self.events.get(actor, ()))
+            return list(self.events.get(member, ()))
 
     def resolve(self, handle: str) -> tuple[Owner, Session]:
         with self.lock:
@@ -120,7 +123,12 @@ class Sessions:
                 self.active.pop(handle, None)
                 raise HTTPException(401)
             owner = self.members.get(session.actor)
-            if not owner or owner.actor != session.actor:
+            if (
+                not owner
+                or owner.actor != session.actor
+                or owner.tenant != session.tenant
+            ):
+                self.active.pop(handle, None)
                 raise HTTPException(403)
             return owner, session
 
@@ -128,4 +136,6 @@ class Sessions:
         with self.lock:
             session = self.active.pop(handle, None)
             if session:
-                self.events[session.actor].appendleft(("Session closed", time.time()))
+                self.events[Owner(session.tenant, session.actor)].appendleft(
+                    ("Session closed", time.time())
+                )

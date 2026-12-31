@@ -1,95 +1,119 @@
 # FlowPilot
 
-## Phase 3 local application
+**Invoice preparation with human approval and a verifiable execution history.** FlowPilot turns a short request into a typed USD proposal, calculates the discounted total in Python and waits for a decision. Reviewers can trace a draft from its original proposal to its recorded outcome.
 
-Use the existing Windows `ai-backend` environment. The default demo stays on loopback, uses a simulated identity and saves synthetic records under `.local/demo`. It never needs credentials. This checkout already has a compiled frontend. To rebuild from the lockfile with the verified project-local npm CLI, run these commands from the project root.
+![FlowPilot dashboard with synthetic draft totals, daily volume, review queue and workflow mix](docs/screenshots/overview.png)
+
+## Run the populated demo
+
+The demo runs on loopback with a temporary SQLite ledger, simulated identity, deterministic parser and mock executor. It requires no credentials. Closing the server removes the temporary workspace. Use synthetic data only.
+
+On Windows 11, open PowerShell at the repository root. With the existing **ai-backend** environment and built frontend, run
 
 ```powershell
+$env:PYTHONPATH = "$PWD\src"
+python -m scripts.demo
+```
+
+Open [FlowPilot](http://127.0.0.1:8000) and select **Enter local demo**. Stop with Ctrl+C.
+
+<details>
+<summary>Fresh checkout and frontend build</summary>
+
+Use Python 3.11, Conda and Node.js 24 with npm. Create the environment only if absent. The [environment file](environment.yml) pins the Python packages. The frontend uses the committed package lock.
+
+```powershell
+conda env create -f environment.yml
 conda activate ai-backend
+$env:PYTHONPATH = "$PWD\src"
 Push-Location frontend
-node ../.local/npm/package/bin/npm-cli.js ci --ignore-scripts --registry=https://registry.npmjs.org/
-node ../.local/npm/package/bin/npm-cli.js run build
-node ../.local/npm/package/bin/npm-cli.js test
+npm ci --ignore-scripts
+npm run build
+npm test
 Pop-Location
+python -m scripts.demo
+```
+
+On the original Windows workstation, `node ../.local/npm/package/bin/npm-cli.js` can replace `npm` from the frontend directory. Local tools and compiled assets are ignored. For a persistent empty-on-first-run SQLite demo, use the following from the root with ai-backend active.
+
+```powershell
+$env:FLOWPILOT_PLANNER = 'mock'
 python -m uvicorn flowpilot.api:demo --factory --app-dir src --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
 ```
 
-On a fresh checkout with npm installed, use `npm` in place of `node ../.local/npm/package/bin/npm-cli.js`. Install Python dependencies with `python -m pip install -e ".[dev]"` in ai-backend. The local npm CLI, node_modules and compiled assets are ignored by Git.
+</details>
 
-Open [FlowPilot](http://127.0.0.1:8000), enter the demo and choose **New invoice → Prepare example**. Review USD 180.00, then create a mock draft or reject it. Inspect Workflows and Audit log. Use synthetic data only. Stop the server before running the browser suite.
+## Three-minute walkthrough
+
+1. Open **Plan a task** and paste `Invoice Ember Studio for USD 200 with 10% off; description: Brand strategy`. The offline parser accepts a single printable ASCII request up to 240 characters. Use a synthetic recipient, an explicit USD amount and a percentage, including 0% if needed.
+2. Select **Preview proposal**. Verify the recipient, internal description, USD 180.00 total, expiry and review digest. Reject this proposal.
+3. Prepare a fresh proposal and choose **Create Mock draft**. Compare **Transactions**, **Approvals** and **Audit log**. A repeated decision on a closed proposal is refused.
+4. In **Workflows**, select **Mock draft → Inspect event path**. Use the arrow keys to inspect transitions and compare review time with execution time. Switch to **Rejected** to see where the path ended.
+
+| Task assistant | Proposal review |
+| --- | --- |
+| ![Editable offline request](docs/screenshots/assistant.png) | ![Reviewing a synthetic invoice](docs/screenshots/detail.png) |
+
+![Interactive event path with measured transition intervals and selected event details](docs/screenshots/distribution.png)
+
+[Successful mock execution](docs/screenshots/execution.png) · [Transactions](docs/screenshots/transactions.png) · [Approvals](docs/screenshots/approvals.png) · [Audit log](docs/screenshots/audit-log.png) · [Mobile](docs/screenshots/mobile.png)
+
+The gallery contains real Chrome captures from isolated synthetic sessions. Seeded calendar dates exercise the volume chart. All identifiers in the gallery are disposable demo values.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[TypeScript workspace] --> API[FastAPI and scoped session]
+  API --> Parser[Offline parser]
+  API --> Model[Optional OpenRouter tool call]
+  Parser --> Check[Pydantic and Decimal]
+  Model --> Check
+  Check --> Proposal[Immutable proposal]
+  Proposal --> Review{Human decision}
+  Review -->|Reject| Ledger[(Audit ledger)]
+  Review -->|Approve| Claim[Atomic execution claim]
+  Claim --> Mock[Mock draft]
+  Claim --> Sandbox[PayPal Sandbox draft]
+  Mock --> Ledger
+  Sandbox --> Ledger
+  Sandbox -. notification .-> Edge[Signature verification]
+  Edge --> Inbox[(Scoped receipts)]
+  Inbox --> Worker[Authorized Python sweep]
+  Worker --> Ledger
+```
+
+- **Planning** uses an editable deterministic parser by default. The optional live adapter checks the [account-filtered catalog](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails) and endpoint prices before one bounded generation. It requires strict tools, rejects multiple calls, disables provider fallback and sets zero price ceilings. Descriptions stay internal. Live requests use Demo Studio, Sample Labs or Test Works only.
+- **Execution** uses LangGraph interrupts, SQLite checkpoints, immutable proposal digests and a single execution claim. An uncertain provider response requires reconciliation. FlowPilot never infers payment from draft creation.
+- **Isolation** uses Supabase authentication and restricted PostgreSQL roles with row-level security in the development integration. The public Edge Function verifies PayPal signatures before inserting deduplicated receipts. The Python worker remains private.
+- **Observability** uses recorded events, HTTP status codes where available, and second-resolution timestamps. The Three.js path and keyboard-accessible 2D controls show actual transitions. The ledger does not record a separate retry counter. Same-second transitions carry no invented millisecond timing.
+
+## Verification
+
+| Check | Result |
+| --- | --- |
+| Python regression suite | 292 passed |
+| Offline notebooks | 6 fresh kernels |
+| Frontend | TypeScript build and 8 tests passed |
+| Edge Function | 18 offline tests passed |
+| Chrome and axe | Desktop and mobile journeys passed |
+| Live AI | Operator verified one zero-cost tool call with `z-ai/glm-5.3:free`, USD 180.00, no execution |
+| Supabase | Two-user isolation previously verified |
+| PayPal | Sandbox draft previously verified. Signed redelivery through durable worker reconciliation remains open |
+
+Run from the repository root after building the UI, with ai-backend active and port 8000 free. The browser suite uses installed Chrome and regenerates the gallery. Set FLOWPILOT_AXE_PATH to a trusted local axe.min.js to include accessibility checks.
 
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 python -m pytest -q
+python -m scripts.check_notebooks
 python -m scripts.check_browser
-python -m mypy src/flowpilot --ignore-missing-imports
 python -m ruff check src tests scripts
 python -m ruff format --check src tests scripts
+python -m mypy src/flowpilot --ignore-missing-imports
 python -m pip check
-python -m pip_audit --local --skip-editable
 ```
 
-See the [offline HTTP notebook](notebooks/05-http-review.ipynb) and [Phase 3 API, threat model, advisories and release gates](docs/16-phase3.md). Hosted mode requires separate verification. No public rollout is authorized.
+**Release boundary.** Private sandbox evaluation only. No invoice sending, real payments or production deployment. Hosted restore, managed scanning and genuine webhook completion remain outstanding. See [release evidence and limitations](docs/18-release-verification.md) before enabling any external path.
 
-## Project background
-
-FlowPilot is my personal Python project for exploring how AI can help prepare invoices while keeping calculations and approvals under human control.
-
-I started with a small question. If I ask an assistant to prepare an invoice twice, how can I make sure I only get one draft? FlowPilot gives each proposal a unique ID, binds approval to the exact details reviewed and stores the result in SQLite. Repeating approval for the same proposal returns the existing draft. A new request creates a separate proposal.
-
-## Try the offline demo
-
-> Prepare an invoice for Demo Studio for USD 200 with a 10% discount.
-
-The sample planner returns a fixed tool call for this request. Python validates the fields and calculates **USD 180.00**. You can inspect the preview, approve or reject it, then check the recorded events.
-
-**Phase 1 runs locally with synthetic data.** No API key is needed. All drafts are simulated. FlowPilot cannot send invoices or move money.
-
-### Run on Windows
-
-From the repository root in Anaconda Prompt, activate the existing Python 3.11 environment. For a fresh setup, first run `conda env create -f environment.yml`.
-
-```bat
-conda activate ai-backend
-python -m pip check
-python -m pytest -q
-python -m jupyterlab notebooks
-```
-
-Choose the kernel associated with `ai-backend` and run the cells in order.
-
-1. [Function calling](notebooks/01-function-calling.ipynb) — inspect the synthetic tool call and calculated total.
-2. [Invoice review](notebooks/02-invoice-agent.ipynb) — set `INTERACTIVE = True` and leave `LIVE = False` to review the proposal yourself. The default run simulates the operator decision for automated testing.
-3. [Safety evaluation](notebooks/03-agent-safety-evaluation.ipynb) — run the tests for invalid inputs, malicious tool calls, expiry, concurrent approval and recovery.
-
-## How it works
-
-| Module | Responsibility |
-| --- | --- |
-| [Planner](src/flowpilot/planner.py) | Accept exactly one allowed tool call from the offline fixture or optional OpenRouter adapter. |
-| [Invoice](src/flowpilot/invoice.py) | Validate USD inputs with Pydantic and round the final total to cents with Python’s Decimal type. |
-| [Ledger](src/flowpilot/ledger.py) | Check the proposal digest and expiry, then record the decision, mock draft and audit events in a SQLite transaction. |
-
-The [Phase 1 verification report](docs/agent-tool-execution-verification.md) records 68 passing tests and three executed notebooks. The local demo assumes a trusted operator. The OpenRouter adapter was tested with simulated HTTP responses only.
-
-For optional live planning, set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in the environment before starting Jupyter. The [configuration template](.env.example) lists the names. Setting `LIVE = True` in notebook 2 sends the synthetic request to OpenRouter. Keep credentials and customer data out of notebook cells and saved outputs.
-
-## Phase 2 workflow and provider integration
-
-Run [Workflow recovery](notebooks/04-workflow-recovery.ipynb) for the offline restart demonstration. The new runner stores checkpoints separately from the approval ledger. A duplicate decision is refused. Read the original workflow to retrieve the result. Phase 1 retains its original replay behavior.
-
-With the existing ai-backend environment active, install the pinned project dependencies if needed and run the checks from the repository root.
-
-```bat
-python -m pip install -e ".[dev]"
-python -m pip check
-python -m pytest -q
-python -m ruff check src tests
-python -m ruff check src --select S
-```
-
-For a Supabase shared session pooler on port 5432, leave `FLOWPILOT_DB_CA` empty to use the packaged Supabase public CA. Other hosts require an explicit trusted PEM path. TLS always verifies the hostname. See [certificate provenance and rotation](docs/04-workflow-lifecycle.md#postgresql-tls-and-ca-rotation).
-
-The [workflow guide](docs/04-workflow-lifecycle.md#phase-2-implementation-and-recovery) covers recovery and the optional Supabase and PayPal sandbox paths. Automated checks use local SQLite, mocked Psycopg connections and synthetic HTTP responses. Separate live checks passed for [two restricted PostgreSQL logins](docs/04-workflow-lifecycle.md#live-phase-2-verification) and [one approved PayPal sandbox draft confirmed by GET](docs/05-paypal-integration.md#verified-sandbox-result). No invoice was sent or payment initiated. See the [four-phase roadmap](docs/12-implementation-roadmap.md).
-
-[Engineering notes](docs/README.md) · [Tests](tests) · [Project configuration](pyproject.toml)
+[Architecture](docs/02-system-architecture.md) · [Recovery](docs/04-workflow-lifecycle.md) · [Security](docs/07-security-and-threat-model.md) · [Task notebook](notebooks/06-financial-tasks.ipynb) · [Engineering index](docs/README.md)

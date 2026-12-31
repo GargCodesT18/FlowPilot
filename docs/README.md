@@ -1,8 +1,12 @@
 # FlowPilot engineering notes
 
+Start with [current release evidence and private setup](18-release-verification.md).
+
 Start with the [project README](../README.md) to run FlowPilot locally. The [Phase 1 verification report](agent-tool-execution-verification.md) records what has been tested. Some earlier design notes use the working name PayPilot and describe features that are still planned.
 
 ## Reading guide
+
+- [Phase 4 planner, UI and release evidence](17-phase4.md) and [offline demonstration](../notebooks/06-financial-tasks.ipynb).
 
 - [Phase 3 implementation, API, security and release gates](16-phase3.md) and [offline HTTP review](../notebooks/05-http-review.ipynb).
 

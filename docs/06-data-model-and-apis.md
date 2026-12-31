@@ -1,5 +1,9 @@
 # 06 — Database Model, Application Contracts and HTTP API
 
+## Hosted invoice notifications
+
+POST /functions/v1/paypal-sandbox accepts PayPal Sandbox JSON up to 128 KiB with PayPal transmission proof. The [receiver](../supabase/functions/paypal-sandbox/handler.ts) accepts a five-minute clock window and checks the original event with PayPal. A 204 acknowledges a committed receipt, duplicate or verified irrelevant event. Malformed input returns 400, failed proof 403, wrong method 405, wrong type 415 and configuration or dependency failure 503. This endpoint has no session, approval or draft creation capability. See the [operator guide](18-release-verification.md).
+
 Use the [implemented API v1 reference](16-phase3.md#api-v1) for the current application. Approval and execution resume in one HTTP call.
 
 > **Status:** Contract-first specification. Endpoint paths are proposed internal PayPilot endpoints, **not** PayPal API paths.

@@ -25,6 +25,8 @@ services:
         value: "24.24.0"
       - key: FLOWPILOT_PROVIDER
         value: mock
+      - key: FLOWPILOT_PLANNER
+        value: mock
       - key: FLOWPILOT_DATA
         value: /var/data
       - key: FLOWPILOT_ORIGIN

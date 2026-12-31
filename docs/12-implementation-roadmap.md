@@ -20,6 +20,8 @@ The [Phase 3 implementation and release checklist](16-phase3.md) covers the auth
 
 Authenticate users and resolve membership server-side. Add the FastAPI boundary and a review UI showing exact recipient, amount, currency, discount, expiry, action and provider. Protect decisions against unauthorized access, CSRF and replay. Define retention, backup and recovery, deployment controls and shared checkpoints before scaling beyond one host. Verify the signed-in flow end to end with the mock planner.
 
-## 4. Final AI integration | planned
+## 4. Final AI integration | locally implemented, live acceptance open
+
+See the [verification report](18-release-verification.md). Two-user development authentication and isolation passed. One operator-verified free model tool call passed after four historical 404s. Offline parsing remains the default. The operator corrected the receiver certificate and a fresh boot passed. PayPal subsequently reported HTTP 400. Receipt confirmation, hosted restoration and application deployment remain open.
 
 Evaluate real model-selected calls against the deterministic fixtures after the signed-in application is safe. Minimize data sent to the model, enforce the tool allowlist, test ambiguous and malicious requests and measure reliability and cost. Keep approvals and provider execution in application code. Any send, money movement or production provider capability requires a separate decision.

@@ -1,5 +1,7 @@
 # 05 — PayPal Sandbox Invoicing v2: Integration Contract
 
+See [the deployed sandbox receiver](18-release-verification.md) for current routing and remaining delivery checks. No tunnel is needed.
+
 > **Status:** Phase 2 supports a sandbox draft create and read-only verification. Other endpoints below are future design notes.
 > **Security:** Sandbox only, backend credentials, no real-money processing.
 

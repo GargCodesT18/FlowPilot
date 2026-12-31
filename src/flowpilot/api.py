@@ -6,6 +6,7 @@ import re
 import time
 from pathlib import Path
 from tempfile import TemporaryFile
+from threading import Lock
 from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -20,7 +21,15 @@ from .auth import Sessions, SupabaseAuth
 from .invoice import Invoice
 from .ledger import Decision, Refused
 from .paypal import PayPalSandbox
-from .planner import _unique, plan_invoice
+from .planner import (
+    PlanningError,
+    Provider,
+    Unavailable,
+    _unique,
+    configured_provider,
+    interpret,
+    plan_invoice,
+)
 from .store import Owner, Postgres, Store, Workflow
 from .webhooks import Inbox
 from .workflow import MockExecutor, Runner
@@ -43,6 +52,7 @@ class Login(Input):
 class ProposalInput(Input):
     request_id: UUID
     invoice: Invoice | None = None
+    task: str | None = Field(default=None, max_length=240)
     text: str | None = Field(default=None, max_length=1000)
 
 
@@ -189,6 +199,7 @@ def build(
     auth: SupabaseAuth | None = None,
     sandbox: PayPalSandbox | None = None,
     inbox: Inbox | None = None,
+    planner: Provider | None = None,
 ) -> FastAPI:
     local = auth is None
     if local and (
@@ -203,6 +214,7 @@ def build(
     directory.mkdir(parents=True, exist_ok=True)
     app = _boundary(origin, local, inbox)
     sessions = Sessions(members)
+    planning = Lock()
     provider = sandbox or MockExecutor()
     cookie = "fp_demo" if local else "__Host-flowpilot"
 
@@ -230,10 +242,11 @@ def build(
             raise
         return dict(
             result,
+            planner="live" if planner is not None else "mock",
             actor=member.actor,
             tenant=member.tenant,
             started=session.started,
-            activity=sessions.activity(member.actor),
+            activity=sessions.activity(member),
             until=session.until,
             recipient=sandbox.recipient if sandbox else None,
         )
@@ -274,14 +287,39 @@ def build(
             raise HTTPException(422)
         rows = Store(database, owner(request), provider.target).recent(before)
         return [
-            dict(summary(w), cursor=str(seq), events=events) for seq, w, events in rows
+            dict(
+                summary(w),
+                cursor=str(seq),
+                events=[(event, at) for event, at, _ in events],
+                http_status=[code for _, _, code in events],
+            )
+            for seq, w, events in rows
         ]
 
     @app.post("/api/v1/workflows", status_code=201)
     def propose(body: ProposalInput, request: Request) -> dict:
         engine = runner(request)
-        if (body.text is None) == (body.invoice is None):
+        if sum(x is not None for x in (body.task, body.text, body.invoice)) != 1:
             raise HTTPException(422)
+        if body.task is not None:
+            if not planning.acquire(blocking=False):
+                raise HTTPException(429)
+            try:
+                member = owner(request)
+                if Store(database, member, provider.target).recorded(body.request_id):
+                    raise Refused("Duplicate request")
+                invoice = interpret(body.task, planner)
+                if member != owner(request) or (
+                    sandbox and invoice.customer_name != "Demo Studio"
+                ):
+                    raise HTTPException(403)
+                return summary(engine.prepare(invoice, request_id=body.request_id))
+            except Unavailable:
+                raise HTTPException(502) from None
+            except PlanningError:
+                raise HTTPException(422) from None
+            finally:
+                planning.release()
         try:
             invoice = body.invoice or plan_invoice(body.text or "")
         except ValueError:
@@ -314,6 +352,7 @@ def build(
             "app.js",
             "money.js",
             "chart.js",
+            "timeline.js",
             "three.module.js",
             "three.core.js",
             "three-license.txt",
@@ -326,7 +365,13 @@ def build(
 
 def demo() -> FastAPI:
     folder = ROOT / ".local" / "demo"
-    return build(folder, folder / "ledger.sqlite", {DEMO.actor: DEMO}, LOCAL)
+    return build(
+        folder,
+        folder / "ledger.sqlite",
+        {DEMO.actor: DEMO},
+        LOCAL,
+        planner=configured_provider(),
+    )
 
 
 def hosted() -> FastAPI:
@@ -365,6 +410,7 @@ def hosted() -> FastAPI:
             "app.js",
             "money.js",
             "chart.js",
+            "timeline.js",
             "three.module.js",
             "three.core.js",
         )
@@ -373,5 +419,12 @@ def hosted() -> FastAPI:
     if database.mapped_tenant() != tenant:
         raise ValueError("Tenant mapping mismatch")
     return build(
-        folder, database, members, env["FLOWPILOT_ORIGIN"], auth, provider, inbox
+        folder,
+        database,
+        members,
+        env["FLOWPILOT_ORIGIN"],
+        auth,
+        provider,
+        inbox,
+        configured_provider(),
     )

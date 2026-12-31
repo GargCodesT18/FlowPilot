@@ -1,5 +1,7 @@
 # 10 — Deployment, Environments, CI/CD and Operational Runbook
 
+For the deployed development receiver follow [private setup, verification and containment](18-release-verification.md). The Python application remains private.
+
 Review the [Phase 3 operator runbook](16-phase3.md#configuration-and-operations) alongside [render.yaml](../render.yaml) before considering any deployment. The local demo must stay on loopback.
 
 > **Status:** Target production-like sandbox demo, not proof of deployment.  

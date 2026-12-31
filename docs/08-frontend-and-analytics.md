@@ -1,6 +1,8 @@
 # 08 — Frontend, UX and AG Studio Analytics
 
-The [current implementation](16-phase3.md) uses TypeScript hash routes, HTML tables and an on-demand Three.js workflow breakdown. AG Studio and dashboard AI remain outside the current build.
+The [current demo](../README.md) offers editable requests with an optional internal description and a reset control. Workflow filters update both the table and event picker. Inspect the selected path using mouse or arrow keys, with a 2D path for reduced motion or WebGL failure. Amber marks the longest positive recorded gap. Review time is distinct from execution. Unknown outcomes are labeled unconfirmed. The event schema contains no independent retry count, so the UI never infers retries from elapsed time. Refresh history to reload the scoped ledger.
+
+The [current workspace](18-release-verification.md) uses TypeScript hash routes, an opt-in task assistant, exact draft totals, accessible date filters and an on-demand Three.js event path with a workflow selector, keyboard navigation, tilt and HTML alternatives. The proposed framework migration and AG Studio remain outside this build.
 
 > **Status:** Product UX / frontend implementation specification. The UI cannot grant execution permission on its own.
 

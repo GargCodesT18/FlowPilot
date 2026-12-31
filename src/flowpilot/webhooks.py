@@ -12,6 +12,7 @@ from pathlib import Path
 import httpx
 from fastapi import HTTPException
 
+from .ledger import Refused
 from .paypal import _ID, PayPalSandbox, _body, _client
 from .planner import _unique
 from .store import Owner, Postgres, Store
@@ -139,3 +140,62 @@ class Inbox:
                 )
                 if runner.reconcile(w.id, remote).status != "PROVIDER_DRAFT_CREATED":
                     raise HTTPException(503)
+
+
+def reconcile_receipt(
+    store: Store, runner: Runner, operation: str, remote: str
+) -> str | None:
+    """Return a terminal inbox outcome, or leave a transient result pending."""
+    workflow = store.by_operation(operation)
+    if workflow is None:
+        return "unmatched"
+    if workflow.status in {"EXECUTING", "APPROVED"}:
+        return None
+    if workflow.provider_id and workflow.provider_id != remote:
+        return "unmatched"
+    if workflow.status == "UNKNOWN":
+        workflow = runner.reconcile(workflow.id, remote)
+        if workflow.status != "PROVIDER_DRAFT_CREATED":
+            return None
+    if workflow.status == "PROVIDER_DRAFT_CREATED":
+        return "confirmed" if workflow.provider_id == remote else "unmatched"
+    return "closed"
+
+
+def process_pending(
+    database: Postgres, owner: Owner, provider: PayPalSandbox, directory: Path
+) -> int:
+    """Single bounded sweep. Receipt locks never grant permission to create a draft."""
+    store = Store(database, owner, provider.target)
+    runner = Runner(database, directory / "graph.sqlite", owner, provider)
+    count = 0
+    with store.transaction() as db:
+        candidates = db.execute(
+            """SELECT event_id FROM flowpilot_hooks.receipts
+            WHERE tenant=%s AND actor=%s AND processed_at IS NULL
+            ORDER BY received_at,event_id LIMIT 25""",
+            store.scope,
+        ).fetchall()
+    for (event_id,) in candidates:
+        with store.transaction() as db:
+            row = db.execute(
+                """SELECT operation,invoice_id FROM flowpilot_hooks.receipts
+                WHERE tenant=%s AND actor=%s AND event_id=%s AND processed_at IS NULL
+                FOR UPDATE SKIP LOCKED""",
+                (*store.scope, event_id),
+            ).fetchone()
+            if not row:
+                continue
+            try:
+                outcome = reconcile_receipt(store, runner, *row)
+            except Refused:
+                # Changed target or a concurrent ledger transition. Leave for review.
+                continue
+            if outcome is not None:
+                updated = db.execute(
+                    """UPDATE flowpilot_hooks.receipts SET outcome=%s
+                    WHERE tenant=%s AND actor=%s AND event_id=%s AND processed_at IS NULL""",
+                    (outcome, *store.scope, event_id),
+                )
+                count += updated.rowcount
+    return count

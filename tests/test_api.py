@@ -165,7 +165,8 @@ def test_invalid_claims(change):
 
 
 @pytest.mark.parametrize("same_actor", [True, False])
-def test_isolated_members(tmp_path, same_actor):
+@pytest.mark.parametrize("field", ["text", "task"])
+def test_isolated_members(tmp_path, same_actor, field):
     a = Owner(uuid4(), uuid4())
     b = Owner(uuid4(), a.actor) if same_actor else Owner(a.tenant, uuid4())
     origin = "https://test.local"
@@ -187,7 +188,7 @@ def test_isolated_members(tmp_path, same_actor):
         return c
 
     with connect(a) as first, connect(b) as other:
-        w = first.post(WORK, json={"request_id": str(uuid4()), "text": EXAMPLE}).json()
+        w = first.post(WORK, json={"request_id": str(uuid4()), field: EXAMPLE}).json()
         assert other.get(WORK).json() == []
         path = WORK + "/" + w["id"]
         assert other.get(path).status_code == 404
@@ -209,6 +210,17 @@ def test_revocation():
     members.clear()
     with pytest.raises(HTTPException):
         sessions.resolve(token)
+
+
+def test_membership_move_invalidates_handle():
+    members = {DEMO.actor: DEMO}
+    sessions = Sessions(members)
+    handle = sessions.issue(DEMO.actor, time.time() + 60)
+    members[DEMO.actor] = Owner(uuid4(), DEMO.actor)
+    with pytest.raises(HTTPException):
+        sessions.resolve(handle)
+    assert handle not in sessions.active
+    assert sessions.activity(members[DEMO.actor]) == []
 
 
 @pytest.fixture
@@ -412,3 +424,38 @@ def test_acceptance_harness(tmp_path, monkeypatch):
         )
     with clients[0], clients[1]:
         check_pair(clients, credentials, owners)
+
+
+@pytest.mark.parametrize(
+    "state,expected",
+    [
+        (None, "unmatched"),
+        ("EXECUTING", None),
+        ("APPROVED", None),
+        ("REJECTED", "closed"),
+        ("PROVIDER_DRAFT_CREATED", "confirmed"),
+        ("UNKNOWN", "confirmed"),
+    ],
+)
+def test_worker_receipt(state, expected):
+    from unittest.mock import Mock
+
+    from flowpilot.webhooks import reconcile_receipt
+
+    store, runner = Mock(), Mock()
+    item = Mock(
+        status=state, provider_id="test" if state == "PROVIDER_DRAFT_CREATED" else None
+    )
+    store.by_operation.return_value = item if state else None
+    runner.reconcile.return_value = Mock(
+        status="PROVIDER_DRAFT_CREATED", provider_id="test"
+    )
+    assert reconcile_receipt(store, runner, "operation", "test") == expected
+    assert runner.reconcile.call_count == int(state == "UNKNOWN")
+    runner.decide.assert_not_called()
+    runner.recover.assert_not_called()
+    if state == "UNKNOWN":
+        runner.reconcile.return_value = Mock(status="UNKNOWN")
+        assert reconcile_receipt(store, runner, "operation", "test") is None
+        item.provider_id = "different"
+        assert reconcile_receipt(store, runner, "operation", "test") == "unmatched"

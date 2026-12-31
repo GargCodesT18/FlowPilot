@@ -1,4 +1,26 @@
-# 02 — System Architecture and Trust Boundaries (PayPilot v2.0)
+# 02 — FlowPilot architecture and trust boundaries
+
+## Development sandbox data flow
+
+```mermaid
+flowchart LR
+    UI --> API --> Planner --> Validation --> Proposal
+    Proposal --> Review[Authenticated human decision] --> Claim[Atomic claim] --> Executor
+    Claim --> Ledger[(Scoped PostgreSQL ledger)]
+    PayPal --> Edge[Sandbox signature check] --> Inbox[(Private PostgreSQL receipts)]
+    Inbox --> Worker[Python receipt sweep] --> Lookup[Verify matching unknown draft]
+    Lookup --> Ledger
+```
+
+The hosted receiver and private Python worker share receipts. Only the approved claim path can create a draft. The local demo uses SQLite. See [verification boundaries](18-release-verification.md).
+
+The editable task route uses a deterministic grammar in offline mode. In live mode the server extracts the internal description before model access, restricts the remaining vocabulary and verifies that the single returned tool agrees with the supplied recipient, USD amount and discount. Both modes validate the final proposal with Pydantic. The legacy fixed tool fixture remains available to the original notebooks.
+
+The workflow list exposes ordered event pairs and a parallel array of recorded HTTP status codes or nulls. The client derives time intervals from event timestamps. A delayed reconciliation does not count as provider processing time. No request or response body is attached to the trace.
+
+The operator can request a single targeted sandbox redelivery after explicit approval. PayPal accepts the request asynchronously. The Edge Function verifies the original notification with PayPal before committing a receipt. The Python sweep matches tenant, actor, operation and provider reference. A completed draft only needs a matching ledger record. An uncertain outcome requires independent provider verification. A receipt cannot authorize a draft or mark it paid.
+
+The [current planner](17-phase4.md) receives one bounded synthetic request after authentication. An injected provider proposes one tool call. The server checks the original facts and passes only a validated invoice to the existing runner. The model has no payment or approval interface.
 
 The [implemented Phase 3 architecture](16-phase3.md#architecture-and-trust-boundaries) uses one FastAPI worker, a same-origin TypeScript client and a persistent local disk alongside the hosted PostgreSQL ledger.
 

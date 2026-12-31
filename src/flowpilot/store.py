@@ -227,6 +227,22 @@ class Store:
             (key, *self.scope, status, digest, int(self.clock()), http_status),
         )
 
+    def request_key(self, request_id: UUID) -> str:
+        return hashlib.sha256(
+            json.dumps([*self.scope, request_id.hex]).encode()
+        ).hexdigest()[:32]
+
+    def recorded(self, request_id: UUID) -> bool:
+        with self.transaction() as db:
+            return (
+                self._query(
+                    db,
+                    "SELECT 1 FROM workflows WHERE id=? AND tenant=? AND actor=?",
+                    (self.request_key(request_id), *self.scope),
+                ).fetchone()
+                is not None
+            )
+
     def propose(
         self, invoice: Invoice, ttl: int, *, request_id: UUID | None = None
     ) -> Workflow:
@@ -239,9 +255,7 @@ class Store:
         p = Proposal(uuid4().hex, invoice, now, now + ttl)
         key, operation = uuid4().hex, uuid4().hex
         if request_id is not None:
-            key = hashlib.sha256(
-                json.dumps([*self.scope, request_id.hex]).encode()
-            ).hexdigest()[:32]
+            key = self.request_key(request_id)
         digest = self._digest(key, p, operation)
         with self.transaction() as db:
             inserted = self._query(
@@ -334,7 +348,7 @@ class Store:
 
     def recent(
         self, before: int = 2**63 - 1
-    ) -> list[tuple[int, Workflow, list[tuple[str, int]]]]:
+    ) -> list[tuple[int, Workflow, list[tuple[str, int, int | None]]]]:
         """One snapshot per page, ordered by the initial audit sequence."""
         with self.transaction() as db:
             rows = self._query(
@@ -345,23 +359,23 @@ class Store:
                 AND event='PROPOSED' AND seq<? ORDER BY seq DESC LIMIT 50
               )
               SELECT page.seq,w.id,w.proposal,w.payload,w.created,w.expires,w.operation,
-                     w.digest,w.status,w.provider_id,w.provider_status,e.event,e.recorded,e.digest
+                     w.digest,w.status,w.provider_id,w.provider_status,e.event,e.recorded,e.http_status,e.digest
               FROM page JOIN workflows w ON w.id=page.workflow
               JOIN events e ON e.workflow=w.id AND e.tenant=w.tenant AND e.actor=w.actor
               WHERE w.tenant=? AND w.actor=? ORDER BY page.seq DESC,e.seq
             """,
                 (*self.scope, before, *self.scope),
             ).fetchall()
-        result: list[tuple[int, Workflow, list[tuple[str, int]]]] = []
+        result: list[tuple[int, Workflow, list[tuple[str, int, int | None]]]] = []
         for seq, key, *values in rows:
             if not result or result[-1][0] != seq:
-                result.append((seq, self._decode(key, tuple(values[:-3])), []))
+                result.append((seq, self._decode(key, tuple(values[:-4])), []))
             _, w, events = result[-1]
             if values[-1] != w.digest:
                 raise Refused("Audit digest mismatch")
-            events.append((values[-3], values[-2]))
+            events.append((values[-4], values[-3], values[-2]))
         for _, w, events in result:
-            self._verify_history(w, [(status, w.digest) for status, _ in events])
+            self._verify_history(w, [(status, w.digest) for status, _, _ in events])
         return result
 
     def by_operation(self, operation: str) -> Workflow | None:

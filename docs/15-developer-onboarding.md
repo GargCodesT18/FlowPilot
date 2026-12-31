@@ -4,6 +4,8 @@
 
 ## 1. First five minutes
 
+For a disposable populated demo, build the frontend following the [README](../README.md), set `$env:PYTHONPATH = "$PWD\src"` and run `python -m scripts.demo`. The demo always uses local fixtures. The separate persistent demo factory defaults to offline parsing. For an explicitly approved live session only, use process configuration FLOWPILOT_PLANNER=openrouter and OPENROUTER_MODEL=auto with the key supplied privately. Never paste credentials into notebooks, shell history or frontend configuration.
+
 1. Read root `AGENTS.md`, `README.md`, `docs/README.md`.
 2. Read `00`, `01`, `02` and your active feature's document.
 3. Check repository status, existing code, dependency versions and latest test evidence.
@@ -12,7 +14,8 @@
 
 ## 2. Recommended Python environment
 
-- Windows + Conda, Python 3.11 `flowpilot-ai` until package migration is accepted.
+- For this Windows 11 checkout use the existing Python 3.11 `ai-backend` environment and [launch instructions](../README.md). No additional environment is needed.
+- Run `python -m scripts.check_notebooks` with the ai-backend kernel installed. It strips the optional credential branch from an in-memory copy, clears service variables and restricts Python socket connections to loopback. Only run trusted lessons. This guard is not an OS sandbox.
 - Use `pyproject.toml`/lock when present; avoid duplicate requirements sources.
 - Use a single tested `pytest` invocation; notebooks import code from `src/` after editable installation.
 - Separate `mock`, `sandbox`, and `production-disabled` configuration.

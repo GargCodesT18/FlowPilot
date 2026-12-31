@@ -1,5 +1,15 @@
 # 07 — Security, Privacy and Threat Model
 
+Free-model discovery sends the key only to the fixed OpenRouter account catalog and generation endpoints. Public endpoint checks omit authorization. Live generation is restricted to validated synthetic terms with no internal description. Keep provider data collection denied, fallback disabled and all price ceilings at zero. The one-call verification helper accepts a masked key and never invokes the workflow executor. Do not repeat it without approval.
+
+Keep PayPal subscriber and event IDs, OAuth credentials and notification bodies private. The [redelivery helper](../scripts/check_redelivery.py) uses masked prompts and a fixed Sandbox API host with redirects disabled. It requests the webhook scope and checks the current subscription URL and original event before any resend. Only an explicitly approved invocation may request one subscription. Do not change the subscription during this check. A timeout leaves delivery uncertain. Inspect receipt counts and PayPal history before considering another request.
+
+The Python receipt sweep repeats tenant and actor predicates on selection, locking and finalization in addition to RLS. A terminal draft match does not dispatch a new invoice. Preserve the original receipt and audit sequence for replay checks. OpenRouter generation 404 logs contain only an allowlisted category. Never log the response to diagnose a route.
+
+The [Edge receiver](18-release-verification.md) accepts external POSTs without a Supabase JWT. It requires PayPal proof, never downloads a caller-supplied certificate and resolves scope from a singleton private route. Forced RLS limits inserts. The primary key binds tenant, actor and event ID. Logs contain outcome markers only. Receipts retain event, operation and invoice references for deduplication. Preserve them until an approved retention review. The worker locks pending receipts, verifies uncertain outcomes and never interprets a webhook as authorization. Monitor public invocation volume and restrict project secret and deployment access.
+
+The [Phase 4 controls and test evidence](17-phase4.md) apply to the task assistant. Sessions bind the subject to its original tenant and isolate recent session activity by both identifiers. Reassignment invalidates the handle. Keep the service single-worker and restart on membership changes.
+
 See the [Phase 3 trust boundaries and remaining risks](16-phase3.md#architecture-and-trust-boundaries) for the current deployment model, auth assumptions and verification evidence.
 
 > **Status:** Design threat model; specific mitigations must be demonstrated with tests.  

@@ -1,0 +1,3 @@
+[functions.paypal-sandbox]
+# PayPal authenticates with a verified transmission signature.
+verify_jwt = false

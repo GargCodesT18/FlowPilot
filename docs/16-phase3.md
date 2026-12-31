@@ -1,6 +1,6 @@
 # Phase 3 · Sandbox application and release gates
 
-The local demo uses the mock planner and executor. A separate hosted factory requires Supabase Auth, a server membership list and PostgreSQL. No live Phase 3 login, invoice, webhook or deployment has been performed. [Review flow in FigJam](https://www.figma.com/board/S1WnPynKJEpUm8SVBDrd4g).
+The local demo uses the mock planner and executor. A separate hosted factory requires Supabase Auth, a server membership list and PostgreSQL. See [current verification](18-release-verification.md) for live development identity, database and Edge results. [Review flow in FigJam](https://www.figma.com/board/S1WnPynKJEpUm8SVBDrd4g).
 
 ## Architecture and trust boundaries
 
@@ -26,7 +26,7 @@ Prefix all paths below with `/api/v1`. Browser writes require JSON with a conten
 | GET /session | Demo and provider mode, plus current user, organization and session activity when authenticated. |
 | POST /session, DELETE /session | Email and password for hosted sign-in, empty JSON for local simulation or sign-out. |
 | GET /workflows | Newest first, 50 records per page with scoped timestamped events. Supply the last cursor as before. |
-| POST /workflows | Unique request_id UUID and exactly one of text (fixed sample only) or invoice (customer_name, currency USD, amount and discount_percent as strings, optional internal description). Returns 201 and immutable preview. |
+| POST /workflows | Unique request_id UUID and exactly one of task (see [Phase 4](17-phase4.md)), text (fixed sample only) or invoice (customer_name, currency USD, amount and discount_percent as strings, optional internal description). Returns 201 and immutable preview. |
 | GET /workflows/{id} | Scoped detail and ordered history. A stale open proposal expires on ledger read. |
 | POST /workflows/{id}/decision | decision is approve or reject, with exact digest. Approval resumes the graph and attempts one claim. Conflicts return 409. Read history after any ambiguous result. |
 | POST /webhooks/paypal | Provider-only exception to browser CSRF. Requires PayPal transmission ID, signature, timestamp, auth algorithm and certificate URL headers. 204 acknowledges verified deliveries. Invalid proof fails closed. Transient errors return 503. |
@@ -40,11 +40,11 @@ PayPal remains opt-in and requires separate approval for external operations. Fo
 1. **Preflight** Confirm plan costs, pinned Python and Node availability, disk, origin and proxy Host behavior, edge rate limits, dedicated ES256 project, TLS and independent tenant logins. Verify database backups before migration. Test a clean Linux build and the [Render blueprint](../render.yaml) privately. The blueprint is unvalidated on Render. Proxy headers are disabled so rate limits may group users behind the same proxy.
 2. **Monitor** Alert on elevated 401/403/409/429/503 rates, rejected signatures, stalled EXECUTING or UNKNOWN rows, storage pressure and backup age. Capture only status, route template, request ID and timing. Never capture cookies, credentials, raw events or proposal content. Durable monitoring and alert routing are deployment gates.
 3. **Incident and rotation** Isolate ingress and stop workers. Preserve restricted audit evidence. Revoke compromised credentials at the issuer, rotate database login passwords and PayPal credentials through secret storage, refresh JWKS configuration if applicable and restart to invalidate local sessions. Verify read-only access before restoring writes. A changed provider binding requires review of old proposals.
-4. **Backup and restore** Take encrypted daily PostgreSQL backups and consistent disk snapshots with the worker stopped. Include SQLite journals. Retain 30 days in restricted storage as a proposed sandbox policy. Restore both to an isolated environment, compare ordered audit records and claims, check RLS with two logins and verify provider evidence before resuming. Exercise quarterly. No restore drill has been run.
+4. **Backup and restore** Take encrypted daily PostgreSQL backups and consistent disk snapshots with the worker stopped. Include SQLite journals. Retain 30 days in restricted storage as a proposed sandbox policy. Restore both to an isolated environment, compare ordered audit records and claims, check RLS with two logins and verify provider evidence before resuming. Exercise quarterly. The offline SQLite restore drill passed. PostgreSQL and hosted disk restoration remain unverified.
 5. **Recovery** Stop competing workers. Inspect the scoped ledger with the Phase 2 operator procedure. Runner.recover can resume an approved operation, so obtain explicit authorization first. Treat interrupted claims as UNKNOWN. Use a matching GET to reconcile. Never recreate on timeout. Roll back code to a tested compatible build with the same disk and configuration. Do not automatically reverse security grants or overwrite newer execution evidence.
 6. **Retention** Use synthetic data. Limit access to operators and purge expired test datasets only after approved review of open claims, receipt replay windows, retention requirements and backup expiry. No automatic ledger deletion. Keep session history volatile. Preserve webhook receipts for the lifetime of the sandbox ledger.
 
-## Verification and open gates
+## Historical Phase 3 verification and open gates
 
 Windows ai-backend, Python 3.11.18. The local suite passed 183 tests including the original 157. The new tests use FastAPI TestClient, synthetic signed JWTs, mocked JWKS and PayPal verification, and scoped SQLite stores. Chrome ran against a temporary loopback server at 1366 and 390 pixels. Desktop approved the mock fixture. Mobile rejected a manually entered invoice with markup rendered as text. Both navigated every workspace screen, checked filters, settings and logout. Three.js rendered on desktop and reduced motion kept the HTML alternative. No WCAG certification, load test, distributed lock test or production exercise.
 
@@ -54,6 +54,6 @@ The official PyPI wheel install added 33 packages including FastAPI 0.170.8, Sta
 
 Node 24.24.0, npm 12.2.3, TypeScript 7.1.2 and Three.js with matching types 0.188.0. Registry signature verification passed for 10 installed packages. npm audit reported no known vulnerabilities. The three Node tests cover currency display and exact aggregation. The Codex Security setup helper could not resolve Python through the Windows alias. Manual review, Ruff security rules and pattern scanning do not replace a full independent review.
 
-Live Phase 3 identity, independent PostgreSQL API isolation, migration rollback in staging, PayPal delivery, Render deployment and recovery drills remain open. Keep one process and one instance until sessions, limits, receipts and checkpoints are shared safely. No Phase 4 planner, sending or payment APIs.
+Development identity and independent PostgreSQL API isolation subsequently passed. Hosted restore, staging rollback, PayPal delivery and full application deployment remain open. Keep one process and one instance until sessions, limits, receipts and checkpoints are shared safely. See [Phase 4](17-phase4.md) for the subsequent planner, revised results and remaining gates. Sending and payment APIs remain out of scope.
 
 [Supabase JWTs](https://supabase.com/docs/guides/auth/jwts) · [PyJWT verification](https://pyjwt.readthedocs.io/en/stable/api.html) · [PayPal verification](https://developer.paypal.com/api/rest/webhooks/rest/) · [OWASP API guidance](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) · [Render Blueprint](https://render.com/docs/blueprint-spec)

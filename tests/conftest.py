@@ -31,3 +31,37 @@ def offline(monkeypatch):
     monkeypatch.setattr(socket, "socketpair", local_pair)
     monkeypatch.setattr(socket.socket, "connect", guarded)
     monkeypatch.setattr(psycopg, "connect", forbidden)
+
+
+@pytest.fixture
+def free_metadata():
+    import httpx
+
+    def respond(request):
+        assert (
+            str(request.url)
+            == "https://openrouter.ai/api/v1/models/fixture/model:free/endpoints"
+        )
+        assert "authorization" not in request.headers
+        return httpx.Response(
+            200,
+            json={
+                "data": {
+                    "id": "fixture/model:free",
+                    "endpoints": [
+                        {
+                            "pricing": {"prompt": "0", "completion": "0"},
+                            "supported_parameters": [
+                                "tools",
+                                "tool_choice",
+                                "structured_outputs",
+                                "max_tokens",
+                                "parallel_tool_calls",
+                            ],
+                        }
+                    ],
+                }
+            },
+        )
+
+    return respond
