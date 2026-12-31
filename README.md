@@ -1,81 +1,95 @@
-<div align="center">
-
 # FlowPilot
 
-**Invoice drafts with human approval and a traceable execution history.**
+**AI-assisted invoice preparation with human approval**
 
-![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square)
-![LangGraph](https://img.shields.io/badge/LangGraph-24514E?style=flat-square)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square)
+FlowPilot turns a plain-language request into a USD invoice proposal. The server checks the terms, calculates the discount and asks a reviewer to approve the exact amount before creating a draft. Each draft links back to the request, decision and execution history.
 
-[Product tour](#product-tour) · [Quick start](#quick-start) · [Architecture](#architecture) · [Verification](#verification) · [Docs](docs/README.md)
+**[292 Python tests passed · 8 frontend tests passed · 6 notebooks executed](#verification)**
 
-</div>
+The local demo runs offline with a rule-based parser, synthetic customers and mock drafts. OpenRouter planning and PayPal Sandbox draft creation are optional integrations. The demo never delivers invoices or moves money.
 
-## Operations dashboard
+[Tech stack](#tech-stack) · [Product tour](#product-tour) · [Quick start](#quick-start) · [Architecture](#architecture) · [Docs](docs/README.md)
 
-Eight drafts total **USD 8,378.50** in this demo. Three more requests await approval. The dashboard separates draft value from pending work so reviewers can see what needs attention.
+## Tech stack
 
-![Overview with seven days of draft volume, workflow states and recent recipients](docs/screenshots/overview.png)
-
-A message like “Invoice Ember Studio for USD 200 with 10% off” leaves two operational questions. Who approved the final amount? If the connection drops, is it safe to try again?
-
-FlowPilot calculates the total on the server, ties approval to the exact terms and records each attempt. If the provider outcome is uncertain, the workflow waits for verification. **The local demo uses synthetic data and mock drafts. It never sends invoices or moves money.**
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Workspace | TypeScript, CSS, Three.js | Invoice review, dashboard charts and interactive workflow history |
+| API and validation | Python 3.11, FastAPI, Pydantic, Decimal | Validate proposals and calculate monetary amounts |
+| Orchestration | LangGraph, SQLite | Pause for approval and resume from checkpoints |
+| Identity and storage | Supabase Auth, PostgreSQL | Scope development records by tenant and operator |
+| Integrations | OpenRouter, PayPal Sandbox | Propose invoice terms and create approved sandbox drafts |
 
 ## Product tour
 
-[Prepare](#prepare-a-request) · [Review](#review-the-terms) · [Trace](#trace-a-workflow) · [Mobile](#mobile-workspace) · [Run locally](#quick-start)
+Follow a request from the dashboard through review and execution. Select any screenshot to inspect the original image.
+
+### Operations dashboard
+
+The dashboard separates eight drafts worth **USD 8,378.50** from three requests awaiting approval. Reviewers can use the daily chart to spot changes in volume and the recent workflow list to find pending work.
+
+<p align="center">
+  <a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" width="720" alt="Overview with seven days of draft volume, workflow states and recent recipients"></a>
+</p>
 
 ### Prepare a request
 
 The task assistant shows the format the offline parser accepts. Enter a recipient, USD amount and discount, then preview the proposal. The optional description stays inside FlowPilot.
 
-![Task assistant with the Ember Studio request and a checklist for reviewing the proposal](docs/screenshots/assistant.png)
+<p align="center">
+  <a href="docs/screenshots/assistant.png"><img src="docs/screenshots/assistant.png" width="640" alt="Task assistant with the Ember Studio request and a checklist for reviewing the proposal"></a>
+</p>
 
 ### Prioritize approvals
 
 Sort the queue by expiry to review time-sensitive requests first. The pending total shows how much draft value is waiting for a decision, and a reference search narrows the list to one proposal.
 
-![Three pending approvals worth USD 4,132.00 sorted by soonest expiry](docs/screenshots/approvals.png)
+<p align="center">
+  <a href="docs/screenshots/approvals.png"><img src="docs/screenshots/approvals.png" width="640" alt="Three pending approvals worth USD 4,132.00 sorted by soonest expiry"></a>
+</p>
 
 ### Review the terms
 
 Ember Studio’s 10% discount brings the total from USD 200 to **USD 180.00**. The reviewer can reject the request or authorize a mock draft. The server uses the review digest to bind that decision to this version of the proposal.
 
-![Ember Studio proposal showing the calculated total, expiry, review digest and decision buttons](docs/screenshots/detail.png)
+<p align="center">
+  <a href="docs/screenshots/detail.png"><img src="docs/screenshots/detail.png" width="640" alt="Ember Studio proposal showing the calculated total, expiry, review digest and decision buttons"></a>
+</p>
 
 ### Confirm the draft
 
 A separate Demo Studio example shows a completed run. The draft reference sits beside the approval and execution history so a reviewer can connect the result to the decision that authorized it.
 
-![Demo Studio mock draft with four recorded states from review to creation](docs/screenshots/execution.png)
+<p align="center">
+  <a href="docs/screenshots/execution.png"><img src="docs/screenshots/execution.png" width="640" alt="Demo Studio mock draft with four recorded states from review to creation"></a>
+</p>
 
 ### Find an execution attempt
 
 Search by recipient or reference, filter by status and sort by amount to investigate a draft. Each row represents a draft attempt. A draft reference confirms creation only, never payment.
 
-![Transactions list with mock draft references, creation times, discounts and USD totals](docs/screenshots/transactions.png)
+<p align="center">
+  <a href="docs/screenshots/transactions.png"><img src="docs/screenshots/transactions.png" width="640" alt="Transactions list with mock draft references, creation times, discounts and USD totals"></a>
+</p>
 
 ### Trace a workflow
 
 Select a workflow and step through its recorded events. The explorer calculates intervals from timestamps so operators can distinguish time spent waiting for approval from time spent executing. Events in the same second show no measurable gap.
 
-![Three.js event path with the approval selected, timing summaries and a matching workflow list](docs/screenshots/distribution.png)
-
-### Inspect the audit log
-
-Filter the timeline by recipient or reference to reconstruct a decision across events. Account activity appears separately, keeping sign-ins distinct from changes to invoice state.
-
 <p align="center">
-  <img src="docs/screenshots/audit-log.png" width="760" alt="Full audit timeline with timestamped workflow events and a separate account activity panel">
+  <a href="docs/screenshots/distribution.png"><img src="docs/screenshots/distribution.png" width="510" alt="Three.js event path with the approval selected, timing summaries and a matching workflow list"></a>
 </p>
 
-### Mobile workspace
+### Audit log and mobile workspace
 
-On a narrow screen, navigation moves above the editor and the proposal checks stack below it. The request format and manual entry option remain available while preparing a draft.
+**Audit log.** Filter events by recipient or reference to reconstruct a decision. The separate account panel keeps sign-ins distinct from invoice activity.
+
+**Mobile workspace.** Navigation moves above the request editor and the proposal checks appear below it, keeping the entry guidance accessible on a phone.
 
 <p align="center">
-  <img src="docs/screenshots/mobile.png" width="340" alt="Mobile task assistant with compact navigation, an editable invoice request and stacked validation guidance">
+  <a href="docs/screenshots/audit-log.png"><img src="docs/screenshots/audit-log.png" width="320" alt="Audit log with timestamped workflow events and account activity"></a>
+  &nbsp;&nbsp;
+  <a href="docs/screenshots/mobile.png"><img src="docs/screenshots/mobile.png" width="210" alt="Mobile task assistant with request editor and proposal checks"></a>
 </p>
 
 ## Quick start
